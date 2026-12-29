@@ -346,7 +346,8 @@ export class PackOpening3DScene {
 
   animateHeroWalkout(t) {
     if (!this.heroInst) return;
-    const { bones } = this.heroInst;
+    const { bones, metrics } = this.heroInst;
+    const armRest = metrics?.armRestAngle || 0;
     const p = Math.min(1, t / 2.2);
     // Iconic 3D SIUUU Walkout Pose -> wide jump spin -> heroic chest-out power landing!
     if (p < 0.32) {
@@ -359,16 +360,16 @@ export class PackOpening3DScene {
       bones.rightThigh.rotation.set(s * 0.65, 0, 0);
       bones.leftShin.rotation.x = Math.max(0.1, s * 0.7);
       bones.rightShin.rotation.x = Math.max(0.1, -s * 0.7);
-      bones.leftUpperArm.rotation.set(s * 0.6, 0, -1.35);
-      bones.rightUpperArm.rotation.set(-s * 0.6, 0, 1.35);
+      bones.leftUpperArm.rotation.set(s * 0.6, 0, -1.35 + armRest);
+      bones.rightUpperArm.rotation.set(-s * 0.6, 0, 1.35 - armRest);
     } else if (p < 0.56) {
       const q = (p - 0.32) / 0.24;
       const hop = Math.sin(q * Math.PI);
       this.heroGroup.position.set(-1.65, hop * 1.4, 0.4);
       bones.hips.rotation.set(-0.1 * hop, 0.25 + q * Math.PI, 0);
       bones.spine.rotation.set(-0.12, 0, 0);
-      bones.leftUpperArm.rotation.set(-0.4, 0, -0.4);
-      bones.rightUpperArm.rotation.set(-0.4, 0, 0.4);
+      bones.leftUpperArm.rotation.set(-0.4, 0, -0.4 + armRest);
+      bones.rightUpperArm.rotation.set(-0.4, 0, 0.4 - armRest);
       bones.leftThigh.rotation.set(-0.5 * hop, 0, -0.15);
       bones.rightThigh.rotation.set(-0.5 * hop, 0, 0.15);
     } else {
@@ -381,8 +382,8 @@ export class PackOpening3DScene {
       bones.rightThigh.rotation.set(-0.18, 0, 0.42 * q);
       bones.leftShin.rotation.x = 0.32 * q;
       bones.rightShin.rotation.x = 0.32 * q;
-      bones.leftUpperArm.rotation.set(0.68 * q, 0, -0.45);
-      bones.rightUpperArm.rotation.set(0.68 * q, 0, 0.45);
+      bones.leftUpperArm.rotation.set(0.68 * q, 0, -0.45 + armRest);
+      bones.rightUpperArm.rotation.set(0.68 * q, 0, 0.45 - armRest);
     }
   }
 

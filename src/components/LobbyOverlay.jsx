@@ -166,7 +166,7 @@ export default function LobbyOverlay({
         />
       )}
 
-      {/* Atmospheric scrim keeping right 3D jugador2.glb bright & crisp */}
+      {/* Atmospheric scrim keeping right 3D jugador3.glb bright & crisp */}
       <div className="pointer-events-none fixed inset-0 bg-gradient-to-r from-[#06111c]/84 via-[#071522]/42 to-transparent" />
       <div className="pointer-events-none fixed inset-x-0 top-0 h-28 bg-gradient-to-b from-[#040b14]/88 to-transparent" />
       <div className="pointer-events-none fixed inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#040b14]/90 to-transparent" />

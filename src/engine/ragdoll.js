@@ -402,7 +402,7 @@ export class RagdollPlayer {
     this.contactShadow.position.y = 0.025;
     this.root.add(this.contactShadow);
 
-    // Optional GLB rigged model (replaces procedural body once loaded from /models/jugador.glb!)
+    // Optional GLB rigged model (replaces procedural body once loaded from /models/jugador3.glb!)
     this.glbRig = null;
     this.glbPivot = new THREE.Group();
     this.glbPivot.visible = false;
@@ -876,6 +876,12 @@ export class RagdollPlayer {
     const lerp = THREE.MathUtils.lerp;
     const expLerp = (a, b, rate) => lerp(a, b, 1 - Math.exp(-rate * dt));
     const hipBaseY = metrics.waistY;
+    const armRest = metrics.armRestAngle || 0;
+    const elbowRest = metrics.elbowRestOffset || 0;
+    const lAZ = (tz) => tz + armRest;
+    const rAZ = (tz) => tz - armRest;
+    const lEY = (ty) => Math.min(0.08, ty + elbowRest);
+    const rEY = (ty) => Math.max(-0.08, ty - elbowRest);
     const vy = this.visualPos ? this.visualPos.y : this.pos.y;
 
     // 0. HERO LOBBY POSE (foot resting on top of the ball — matching EA FC menu!)
@@ -887,16 +893,18 @@ export class RagdollPlayer {
       bones.spine.rotation.set(0.03 + breathe, -0.06, 0.03);
       bones.head.rotation.set(-0.05 + breathe * 0.6, Math.sin(time * 0.6) * 0.12, -0.02);
       // Left leg firmly planted
-      bones.leftThigh.rotation.set(0.04, 0, -0.08);
+      bones.leftThigh.rotation.set(0.04, 0, -0.06);
       bones.leftShin.rotation.x = 0.05;
+      if (bones.leftFoot) bones.leftFoot.rotation.x = -0.04;
       // Right leg lifted confidently onto the soccer ball!
-      bones.rightThigh.rotation.set(-0.92, 0, 0.14);
+      bones.rightThigh.rotation.set(-0.92, 0, 0.12);
       bones.rightShin.rotation.x = 1.02;
+      if (bones.rightFoot) bones.rightFoot.rotation.x = 0.18;
       // Relaxed confident arms slightly out
-      bones.leftUpperArm.rotation.set(0.05, 0, -1.24 + breathe);
-      bones.rightUpperArm.rotation.set(-0.1, 0, 1.18 - breathe);
-      bones.leftForearm.rotation.y = -0.22;
-      bones.rightForearm.rotation.y = 0.34;
+      bones.leftUpperArm.rotation.set(0.05, 0, lAZ(-1.24 + breathe));
+      bones.rightUpperArm.rotation.set(-0.1, 0, rAZ(1.18 - breathe));
+      bones.leftForearm.rotation.y = lEY(-0.22);
+      bones.rightForearm.rotation.y = rEY(0.34);
       return;
     }
 
@@ -905,7 +913,6 @@ export class RagdollPlayer {
       const p = Math.min(1, 1 - this.acrobatTimer / (this.acrobatDuration || 0.72));
       const arc = Math.sin(p * Math.PI);
       if (this.acrobatType === 'bicycle') {
-        // Dramatic inverted overhead bicycle flip!
         const flip = -2.35 * arc;
         const strike = p > 0.3 && p < 0.72 ? Math.sin(((p - 0.3) / 0.42) * Math.PI) : 0;
         this.glbPivot.position.y = this.pos.y + 0.95 * arc;
@@ -917,14 +924,15 @@ export class RagdollPlayer {
         bones.rightShin.rotation.x = 0.18 + 0.4 * (1 - strike);
         bones.leftThigh.rotation.set(-0.95 * arc + 0.45 * strike, 0, -0.24);
         bones.leftShin.rotation.x = 1.25 * arc;
-        bones.leftUpperArm.rotation.set(-0.35, 0, -0.45);
-        bones.rightUpperArm.rotation.set(0.45, 0, 0.55);
-        bones.leftForearm.rotation.y = -0.35;
-        bones.rightForearm.rotation.y = 0.35;
+        if (bones.leftFoot) bones.leftFoot.rotation.x = 0.4 * arc;
+        if (bones.rightFoot) bones.rightFoot.rotation.x = 0.55 * strike;
+        bones.leftUpperArm.rotation.set(-0.35, 0, lAZ(-0.45));
+        bones.rightUpperArm.rotation.set(0.45, 0, rAZ(0.55));
+        bones.leftForearm.rotation.y = lEY(-0.35);
+        bones.rightForearm.rotation.y = rEY(0.35);
         return;
       }
       if (this.acrobatType === 'scorpion') {
-        // Horizontal face-down scorpion dive with heels whipped over head!
         const whip = Math.sin(p * Math.PI);
         this.glbPivot.position.y = this.pos.y + 0.88 * whip;
         bones.hips.position.y = hipBaseY + 0.18 * whip;
@@ -935,14 +943,15 @@ export class RagdollPlayer {
         bones.rightThigh.rotation.set(1.42 * whip, 0, 0.18);
         bones.leftShin.rotation.x = 1.72 * whip;
         bones.rightShin.rotation.x = 1.85 * whip;
-        bones.leftUpperArm.rotation.set(-1.1 * whip, 0, -0.7);
-        bones.rightUpperArm.rotation.set(-1.1 * whip, 0, 0.7);
-        bones.leftForearm.rotation.y = -0.4;
-        bones.rightForearm.rotation.y = 0.4;
+        if (bones.leftFoot) bones.leftFoot.rotation.x = 0.45 * whip;
+        if (bones.rightFoot) bones.rightFoot.rotation.x = 0.45 * whip;
+        bones.leftUpperArm.rotation.set(-1.1 * whip, 0, lAZ(-0.7));
+        bones.rightUpperArm.rotation.set(-1.1 * whip, 0, rAZ(0.7));
+        bones.leftForearm.rotation.y = lEY(-0.4);
+        bones.rightForearm.rotation.y = rEY(0.4);
         return;
       }
       if (this.acrobatType === 'header') {
-        // Explosive suspended power header!
         const snap = p < 0.38 ? -p / 0.38 : Math.min(1, (p - 0.38) / 0.25) * 1.45 - 0.35;
         this.glbPivot.position.y = this.pos.y + 0.55 * arc;
         bones.hips.position.y = hipBaseY + 0.12 * arc;
@@ -953,10 +962,12 @@ export class RagdollPlayer {
         bones.rightThigh.rotation.set(0.45 * arc, 0, 0.14);
         bones.leftShin.rotation.x = 1.05 * arc;
         bones.rightShin.rotation.x = 1.15 * arc;
-        bones.leftUpperArm.rotation.set(0.25, 0, -0.58);
-        bones.rightUpperArm.rotation.set(0.25, 0, 0.58);
-        bones.leftForearm.rotation.y = -0.6;
-        bones.rightForearm.rotation.y = 0.6;
+        if (bones.leftFoot) bones.leftFoot.rotation.x = 0.35 * arc;
+        if (bones.rightFoot) bones.rightFoot.rotation.x = 0.35 * arc;
+        bones.leftUpperArm.rotation.set(0.25, 0, lAZ(-0.58));
+        bones.rightUpperArm.rotation.set(0.25, 0, rAZ(0.58));
+        bones.leftForearm.rotation.y = lEY(-0.6);
+        bones.rightForearm.rotation.y = rEY(0.6);
         return;
       }
     }
@@ -965,7 +976,6 @@ export class RagdollPlayer {
     if (this.emoteTimer > 0 && this.celebType) {
       const p = Math.min(1, 1 - this.emoteTimer / (this.celebDuration || 3.4));
       if (this.celebType === 'cel_siu') {
-        // Iconic FIFA SIUUU: energetic run-up -> huge airborne 180° whip spin -> explosive wide chest-out roar stomp!
         if (p < 0.28) {
           const s = Math.sin((p / 0.28) * Math.PI * 3.5);
           this.glbPivot.position.y = vy + Math.abs(s) * 0.18;
@@ -977,10 +987,10 @@ export class RagdollPlayer {
           bones.rightThigh.rotation.set(s * 0.85, 0, 0);
           bones.leftShin.rotation.x = Math.max(0.08, s * 0.9);
           bones.rightShin.rotation.x = Math.max(0.08, -s * 0.9);
-          bones.leftUpperArm.rotation.set(-0.7 + s * 0.6, 0, -0.95);
-          bones.rightUpperArm.rotation.set(-0.7 - s * 0.6, 0, 0.95);
-          bones.leftForearm.rotation.y = -0.8;
-          bones.rightForearm.rotation.y = 0.8;
+          bones.leftUpperArm.rotation.set(-0.7 + s * 0.6, 0, lAZ(-0.95));
+          bones.rightUpperArm.rotation.set(-0.7 - s * 0.6, 0, rAZ(0.95));
+          bones.leftForearm.rotation.y = lEY(-0.8);
+          bones.rightForearm.rotation.y = rEY(0.8);
         } else if (p < 0.5) {
           const q = (p - 0.28) / 0.22;
           const hop = Math.sin(q * Math.PI);
@@ -988,10 +998,10 @@ export class RagdollPlayer {
           bones.hips.position.y = hipBaseY;
           bones.hips.rotation.set(-0.16 * hop, q * Math.PI, 0);
           bones.spine.rotation.set(-0.14, 0, 0);
-          bones.leftUpperArm.rotation.set(-0.55, 0, -0.35);
-          bones.rightUpperArm.rotation.set(-0.55, 0, 0.35);
-          bones.leftForearm.rotation.y = -0.95;
-          bones.rightForearm.rotation.y = 0.95;
+          bones.leftUpperArm.rotation.set(-0.55, 0, lAZ(-0.35));
+          bones.rightUpperArm.rotation.set(-0.55, 0, rAZ(0.35));
+          bones.leftForearm.rotation.y = lEY(-0.95);
+          bones.rightForearm.rotation.y = rEY(0.95);
           bones.leftThigh.rotation.set(-0.62 * hop, 0, -0.18);
           bones.rightThigh.rotation.set(-0.62 * hop, 0, 0.18);
           bones.leftShin.rotation.x = 0.95 * hop;
@@ -1008,22 +1018,21 @@ export class RagdollPlayer {
           bones.rightThigh.rotation.set(-0.24, 0, 0.58 * k);
           bones.leftShin.rotation.x = 0.44 * k;
           bones.rightShin.rotation.x = 0.44 * k;
-          bones.leftUpperArm.rotation.set(0.78 * k, 0, -0.38 + breath);
-          bones.rightUpperArm.rotation.set(0.78 * k, 0, 0.38 - breath);
-          bones.leftForearm.rotation.y = -0.12;
-          bones.rightForearm.rotation.y = 0.12;
+          bones.leftUpperArm.rotation.set(0.78 * k, 0, lAZ(-0.38 + breath));
+          bones.rightUpperArm.rotation.set(0.78 * k, 0, rAZ(0.38 - breath));
+          bones.leftForearm.rotation.y = lEY(-0.12);
+          bones.rightForearm.rotation.y = rEY(0.12);
         }
         return;
       }
       if (this.celebType === 'cel_flip') {
-        // Explosive FIFA Sprint-to-Backflip + Superhero Stand Roar!
         if (p < 0.2) {
           const s = Math.sin((p / 0.2) * Math.PI * 2);
           this.glbPivot.position.y = vy;
           bones.hips.position.y = hipBaseY - 0.25 * (p / 0.2);
           bones.spine.rotation.set(0.32, 0, 0);
-          bones.leftUpperArm.rotation.set(0.6, 0, -1.1);
-          bones.rightUpperArm.rotation.set(0.6, 0, 1.1);
+          bones.leftUpperArm.rotation.set(0.6, 0, lAZ(-1.1));
+          bones.rightUpperArm.rotation.set(0.6, 0, rAZ(1.1));
           bones.leftThigh.rotation.set(-0.5, 0, 0);
           bones.rightThigh.rotation.set(-0.5 + s * 0.15, 0, 0);
           bones.leftShin.rotation.x = 0.85;
@@ -1039,8 +1048,8 @@ export class RagdollPlayer {
           bones.rightThigh.rotation.set(-1.55 * arc, 0, 0.18);
           bones.leftShin.rotation.x = 1.85 * arc;
           bones.rightShin.rotation.x = 1.85 * arc;
-          bones.leftUpperArm.rotation.set(-0.6, 0, -0.75);
-          bones.rightUpperArm.rotation.set(-0.6, 0, 0.75);
+          bones.leftUpperArm.rotation.set(-0.6, 0, lAZ(-0.75));
+          bones.rightUpperArm.rotation.set(-0.6, 0, rAZ(0.75));
         } else {
           const q = Math.min(1, (p - 0.62) / 0.2);
           const pump = Math.sin((p - 0.62) * 16) * 0.12;
@@ -1049,8 +1058,8 @@ export class RagdollPlayer {
           bones.hips.rotation.set(0, 0, 0);
           bones.spine.rotation.set(-0.22 * q, 0, 0);
           bones.head.rotation.set(-0.24 * q, 0, 0);
-          bones.leftUpperArm.rotation.set(-0.35, 0, 0.85 * q + pump);
-          bones.rightUpperArm.rotation.set(-0.35, 0, -0.85 * q - pump);
+          bones.leftUpperArm.rotation.set(-0.35, 0, lAZ(0.85 * q + pump));
+          bones.rightUpperArm.rotation.set(-0.35, 0, rAZ(-0.85 * q - pump));
           bones.leftThigh.rotation.set(-0.08, 0, -0.2);
           bones.rightThigh.rotation.set(-0.08, 0, 0.2);
           bones.leftShin.rotation.x = 0.14;
@@ -1059,7 +1068,6 @@ export class RagdollPlayer {
         return;
       }
       if (this.celebType === 'cel_slide') {
-        // Long FIFA Turf Knee Slide leaning way back, dual-arm airplane / pumping right fist!
         if (p < 0.76) {
           const pump = Math.sin(time * 14) * 0.34;
           this.glbPivot.position.y = lerp(this.glbPivot.position.y, 0, dt * 16);
@@ -1071,11 +1079,10 @@ export class RagdollPlayer {
           bones.rightThigh.rotation.set(0.36, 0, 0.28);
           bones.leftShin.rotation.x = 2.05;
           bones.rightShin.rotation.x = 2.05;
-          bones.leftUpperArm.rotation.set(0.42, 0, -0.35);
-          bones.rightUpperArm.rotation.set(-1.15 + pump, 0, 0.24);
-          bones.rightForearm.rotation.y = 0.85;
+          bones.leftUpperArm.rotation.set(0.42, 0, lAZ(-0.35));
+          bones.rightUpperArm.rotation.set(-1.15 + pump, 0, rAZ(0.24));
+          bones.rightForearm.rotation.y = rEY(0.85);
         } else {
-          // Hop up cleanly pointing to crowd!
           const q = (p - 0.76) / 0.24;
           this.glbPivot.position.y = vy + Math.sin(q * Math.PI) * 0.45;
           bones.hips.position.y = lerp(0.82, hipBaseY, q);
@@ -1085,19 +1092,18 @@ export class RagdollPlayer {
           bones.rightThigh.rotation.set(0, 0, 0.14);
           bones.leftShin.rotation.x = 0.08;
           bones.rightShin.rotation.x = 0.08;
-          bones.leftUpperArm.rotation.set(-0.2, 0, -0.75);
-          bones.rightUpperArm.rotation.set(-1.55, 0, 0.35);
+          bones.leftUpperArm.rotation.set(-0.2, 0, lAZ(-0.75));
+          bones.rightUpperArm.rotation.set(-1.55, 0, rAZ(0.35));
         }
         return;
       }
       if (this.celebType === 'cel_plop') {
-        // Comedic Ragdoll Plop celebration (leap & floppy bounce!)
         const flop = Math.sin(p * Math.PI * 2.5);
         this.glbPivot.position.y = p < 0.42 ? vy + Math.sin((p / 0.42) * Math.PI) * 1.9 : 0;
         bones.hips.position.y = p < 0.42 ? hipBaseY : 0.72;
         bones.hips.rotation.set(p < 0.42 ? flop * 0.9 : -1.48, p * Math.PI * 2.8, flop * 0.38);
-        bones.leftUpperArm.rotation.set(-0.6, 0, 0.85 + flop * 0.45);
-        bones.rightUpperArm.rotation.set(-0.6, 0, -0.85 - flop * 0.45);
+        bones.leftUpperArm.rotation.set(-0.6, 0, lAZ(0.85 + flop * 0.45));
+        bones.rightUpperArm.rotation.set(-0.6, 0, rAZ(-0.85 - flop * 0.45));
         bones.leftThigh.rotation.set(flop * 0.55, 0, -0.28);
         bones.rightThigh.rotation.set(-flop * 0.55, 0, 0.28);
         return;
@@ -1121,15 +1127,17 @@ export class RagdollPlayer {
       bones.spine.rotation.set(flail * 0.22, 0, Math.cos(time * 18) * 0.22);
       bones.head.rotation.set(flail * 0.28, Math.sin(time * 14) * 0.2, Math.cos(time * 22) * 0.24);
 
-      bones.leftUpperArm.rotation.set(flail * 0.85, 0, -0.35 + flail * 0.55);
-      bones.rightUpperArm.rotation.set(-flail * 0.85, 0, 0.35 - flail * 0.55);
-      bones.leftForearm.rotation.set(0, -0.6 - Math.abs(flail) * 0.5, 0);
-      bones.rightForearm.rotation.set(0, 0.6 + Math.abs(flail) * 0.5, 0);
+      bones.leftUpperArm.rotation.set(flail * 0.85, 0, lAZ(-0.35 + flail * 0.55));
+      bones.rightUpperArm.rotation.set(-flail * 0.85, 0, rAZ(0.35 - flail * 0.55));
+      bones.leftForearm.rotation.set(0, lEY(-0.6 - Math.abs(flail) * 0.5), 0);
+      bones.rightForearm.rotation.set(0, rEY(0.6 + Math.abs(flail) * 0.5), 0);
 
       bones.leftThigh.rotation.set(flail * 0.85, 0, -0.18);
       bones.rightThigh.rotation.set(-flail * 0.85, 0, 0.18);
       bones.leftShin.rotation.set(0.55 + Math.abs(flail) * 0.65, 0, 0);
       bones.rightShin.rotation.set(0.55 + Math.abs(Math.cos(time * 17)) * 0.65, 0, 0);
+      if (bones.leftFoot) bones.leftFoot.rotation.x = flail * 0.35;
+      if (bones.rightFoot) bones.rightFoot.rotation.x = -flail * 0.35;
 
       if (this.ragdollTimer <= 0) {
         this.isRagdoll = false;
@@ -1147,12 +1155,14 @@ export class RagdollPlayer {
       bones.hips.position.y = lerp(0.75, hipBaseY, ease);
       bones.hips.rotation.set(lerp(bones.hips.rotation.x, 0, dt * 12), lerp(bones.hips.rotation.y, 0, dt * 12), lerp(bones.hips.rotation.z, 0, dt * 12));
       bones.spine.rotation.set(lerp(0.72, 0, ease), 0, 0);
-      bones.leftUpperArm.rotation.set(-0.35, 0, -1.2);
-      bones.rightUpperArm.rotation.set(-0.35, 0, 1.2);
+      bones.leftUpperArm.rotation.set(-0.35, 0, lAZ(-1.2));
+      bones.rightUpperArm.rotation.set(-0.35, 0, rAZ(1.2));
       bones.leftThigh.rotation.set(lerp(-0.85, 0, ease), 0, 0);
       bones.rightThigh.rotation.set(lerp(-0.55, 0, ease), 0, 0);
       bones.leftShin.rotation.set(lerp(1.25, 0.08, ease), 0, 0);
       bones.rightShin.rotation.set(lerp(1.0, 0.08, ease), 0, 0);
+      if (bones.leftFoot) bones.leftFoot.rotation.x = 0;
+      if (bones.rightFoot) bones.rightFoot.rotation.x = 0;
       return;
     }
 
@@ -1169,15 +1179,16 @@ export class RagdollPlayer {
       bones.hips.rotation.set(0, 0, lerp(bones.hips.rotation.z, sideRoll, dt * 18));
       bones.spine.rotation.set(-0.08 * d, 0, this.diveDir * 0.18 * d);
       bones.head.rotation.set(-0.14 * d, 0, -this.diveDir * 0.22 * d);
-      // Reach arms strongly overhead & out toward the diving side!
-      bones.leftUpperArm.rotation.set(-2.45 * d, 0, -0.22 - this.diveDir * 0.2);
-      bones.rightUpperArm.rotation.set(-2.45 * d, 0, 0.22 - this.diveDir * 0.2);
-      bones.leftForearm.rotation.set(0, -0.15, 0);
-      bones.rightForearm.rotation.set(0, 0.15, 0);
+      bones.leftUpperArm.rotation.set(-2.45 * d, 0, lAZ(-0.22 - this.diveDir * 0.2));
+      bones.rightUpperArm.rotation.set(-2.45 * d, 0, rAZ(0.22 - this.diveDir * 0.2));
+      bones.leftForearm.rotation.set(0, lEY(-0.15), 0);
+      bones.rightForearm.rotation.set(0, rEY(0.15), 0);
       bones.leftThigh.rotation.set(0.22 * d, 0, -0.14);
       bones.rightThigh.rotation.set(-0.18 * d, 0, 0.14);
       bones.leftShin.rotation.x = isHigh ? 0.35 * d : 0.22 * d;
       bones.rightShin.rotation.x = isHigh ? 0.28 * d : 0.22 * d;
+      if (bones.leftFoot) bones.leftFoot.rotation.x = 0.25 * d;
+      if (bones.rightFoot) bones.rightFoot.rotation.x = 0.25 * d;
       return;
     }
 
@@ -1188,10 +1199,10 @@ export class RagdollPlayer {
       bones.hips.rotation.set(0.14, 0, 0);
       bones.spine.rotation.set(0.28, 0, 0);
       bones.head.rotation.set(-0.22, 0, 0);
-      bones.leftUpperArm.rotation.set(-0.32, 0, -0.58);
-      bones.rightUpperArm.rotation.set(-0.32, 0, 0.58);
-      bones.leftForearm.rotation.set(0, -0.25, 0);
-      bones.rightForearm.rotation.set(0, 0.25, 0);
+      bones.leftUpperArm.rotation.set(-0.32, 0, lAZ(-0.58));
+      bones.rightUpperArm.rotation.set(-0.32, 0, rAZ(0.58));
+      bones.leftForearm.rotation.set(0, lEY(-0.25), 0);
+      bones.rightForearm.rotation.set(0, rEY(0.25), 0);
       bones.leftThigh.rotation.set(-0.62, 0, -0.52);
       bones.rightThigh.rotation.set(-0.62, 0, 0.52);
       bones.leftShin.rotation.set(1.12, 0, 0);
@@ -1210,8 +1221,9 @@ export class RagdollPlayer {
       bones.rightShin.rotation.set(0.08, 0, 0);
       bones.leftThigh.rotation.set(0.32, 0, -0.18);
       bones.leftShin.rotation.set(1.38, 0, 0);
-      bones.leftUpperArm.rotation.set(0.45, 0, -0.78);
-      bones.rightUpperArm.rotation.set(-0.45, 0, 0.85);
+      if (bones.rightFoot) bones.rightFoot.rotation.x = 0.4;
+      bones.leftUpperArm.rotation.set(0.45, 0, lAZ(-0.78));
+      bones.rightUpperArm.rotation.set(-0.45, 0, rAZ(0.85));
       return;
     }
 
@@ -1477,6 +1489,15 @@ export class RagdollPlayer {
     bones.leftShin.rotation.x = expLerp(bones.leftShin.rotation.x, lShinX, 19);
     bones.rightShin.rotation.x = expLerp(bones.rightShin.rotation.x, rShinX, 19);
 
+    // Dynamic ankle push-off & kicking toe-point flexion!
+    let lFootX = isMoving ? lerp(0.04, (lSwing < 0 ? 0.34 * sr : -0.18 * sr), gaitWeight) : 0;
+    let rFootX = isMoving ? lerp(0.04, (rSwing < 0 ? 0.34 * sr : -0.18 * sr), gaitWeight) : 0;
+    if (this.kickAnimTimer > 0) rFootX = 0.52 * Math.sin((this.kickAnimTimer / 0.36) * Math.PI);
+    else if (this.passAnimTimer > 0) rFootX = 0.32 * Math.sin((this.passAnimTimer / 0.24) * Math.PI);
+    else if (!this.onGround) { lFootX = 0.28; rFootX = 0.28; }
+    if (bones.leftFoot) bones.leftFoot.rotation.x = expLerp(bones.leftFoot.rotation.x, lFootX, 20);
+    if (bones.rightFoot) bones.rightFoot.rotation.x = expLerp(bones.rightFoot.rotation.x, rFootX, 20);
+
     // Contralateral natural arm swing smoothly blended from relaxed ready stance!
     const armAmp = Math.min(1, sr * 1.45) * gaitWeight;
     const armSwing = (0.64 + sr * 0.72) * armAmp;
@@ -1508,7 +1529,6 @@ export class RagdollPlayer {
       lElbowY = -0.95;
       rElbowY = 0.95;
     } else if (this.isShielding) {
-      // Protective arm out shielding defender away from ball!
       lArmZ = -0.68;
       rArmZ = 0.82;
       lArmX = 0.35;
@@ -1552,15 +1572,15 @@ export class RagdollPlayer {
     bones.leftUpperArm.rotation.set(
       expLerp(bones.leftUpperArm.rotation.x, lArmX, 18),
       expLerp(bones.leftUpperArm.rotation.y, lArmY, 16),
-      expLerp(bones.leftUpperArm.rotation.z, lArmZ, 17)
+      expLerp(bones.leftUpperArm.rotation.z, lAZ(lArmZ), 17)
     );
     bones.rightUpperArm.rotation.set(
       expLerp(bones.rightUpperArm.rotation.x, rArmX, 18),
       expLerp(bones.rightUpperArm.rotation.y, rArmY, 16),
-      expLerp(bones.rightUpperArm.rotation.z, rArmZ, 17)
+      expLerp(bones.rightUpperArm.rotation.z, rAZ(rArmZ), 17)
     );
-    bones.leftForearm.rotation.y = expLerp(bones.leftForearm.rotation.y, lElbowY, 18);
-    bones.rightForearm.rotation.y = expLerp(bones.rightForearm.rotation.y, rElbowY, 18);
+    bones.leftForearm.rotation.y = expLerp(bones.leftForearm.rotation.y, lEY(lElbowY), 18);
+    bones.rightForearm.rotation.y = expLerp(bones.rightForearm.rotation.y, rEY(rElbowY), 18);
   }
 
   dispose(scene) {

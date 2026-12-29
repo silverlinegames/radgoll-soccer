@@ -174,7 +174,7 @@ export default function PackOpeningModal({ opening, attr, settings, profile, onE
         </div>
       )}
 
-      {/* STAGE 3: HERO 3D WALKOUT (3D jugador2.glb SIUUU ON LEFT + CHEST-UP CARD REVEAL ON RIGHT!) */}
+      {/* STAGE 3: HERO 3D WALKOUT (3D jugador3.glb SIUUU ON LEFT + CHEST-UP CARD REVEAL ON RIGHT!) */}
       {stage === 'walkout' && bestReward && (
         <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-end px-6 sm:px-16 md:px-24">
           <div className="animate-card-walkout flex flex-col items-center gap-4">

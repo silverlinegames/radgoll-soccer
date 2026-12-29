@@ -104,9 +104,11 @@ export function renderGlbPortrait({
 
         const inst = createJugadorInstance(data, safeTeam, isKeeper);
         applyHeadAccessories(inst, equipped);
-        const { bones } = inst;
+        const { bones, metrics } = inst;
+        const armRest = metrics?.armRestAngle || 0;
+        const elbowRest = metrics?.elbowRestOffset || 0;
 
-        // Natural arm drop from T-pose (matching ragdoll.js XYZ order)
+        // Natural arm drop from bind pose (matching ragdoll.js XYZ order)
         bones.leftUpperArm.rotation.order = 'XYZ';
         bones.rightUpperArm.rotation.order = 'XYZ';
         bones.leftForearm.rotation.order = 'XYZ';
@@ -118,10 +120,10 @@ export function renderGlbPortrait({
           bones.hips.rotation.set(0, 0.28, 0);
           bones.spine.rotation.set(-0.04, -0.1, 0);
           bones.head.rotation.set(-0.05, -0.14, 0);
-          bones.leftUpperArm.rotation.set(-0.18, 0, -0.95);
-          bones.rightUpperArm.rotation.set(0.14, 0, 1.05);
-          bones.leftForearm.rotation.set(0, -0.55, 0);
-          bones.rightForearm.rotation.set(0, 0.48, 0);
+          bones.leftUpperArm.rotation.set(-0.18, 0, -0.95 + armRest);
+          bones.rightUpperArm.rotation.set(0.14, 0, 1.05 - armRest);
+          bones.leftForearm.rotation.set(0, -0.55 + elbowRest, 0);
+          bones.rightForearm.rotation.set(0, 0.48 - elbowRest, 0);
           bones.leftThigh.rotation.set(-0.08, 0, -0.08);
           bones.rightThigh.rotation.set(0.08, 0, 0.08);
           bones.leftShin.rotation.x = 0.14;
@@ -131,18 +133,18 @@ export function renderGlbPortrait({
           camera.position.set(0.18, 2.28, 8.2);
           camera.lookAt(0, 2.1, 0);
         } else {
-          // Crisp chest-up FIFA card / avatar framing (mid-chest, shoulders, jersey crest, head & hats!)
+          // Crisp chest-up FIFA card / avatar framing for jugador3.glb!
           bones.hips.rotation.set(0, 0.16, 0);
           bones.spine.rotation.set(0.02, -0.06, 0);
           bones.head.rotation.set(-0.03, -0.1, 0.02);
-          bones.leftUpperArm.rotation.set(0.05, 0, -1.32);
-          bones.rightUpperArm.rotation.set(0.05, 0, 1.32);
-          bones.leftForearm.rotation.set(0, -0.22, 0);
-          bones.rightForearm.rotation.set(0, 0.22, 0);
-          camera.fov = 31;
+          bones.leftUpperArm.rotation.set(0.05, 0, -1.26 + armRest);
+          bones.rightUpperArm.rotation.set(0.05, 0, 1.26 - armRest);
+          bones.leftForearm.rotation.set(0, -0.24 + elbowRest, 0);
+          bones.rightForearm.rotation.set(0, 0.24 - elbowRest, 0);
+          camera.fov = 30;
           camera.updateProjectionMatrix();
-          camera.position.set(0.05, 3.24, 4.15);
-          camera.lookAt(0, 3.16, 0);
+          camera.position.set(0.04, 3.44, 3.25);
+          camera.lookAt(0, 3.38, 0);
         }
 
         scene.add(inst.mesh);

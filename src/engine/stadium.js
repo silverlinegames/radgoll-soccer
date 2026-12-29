@@ -763,7 +763,7 @@ export function buildStadium(scene, config, teamsConfig, renderer, options = {})
   makeBoard(boardOffsetZ * 2, -boardOffsetX, 0, Math.PI / 2, 3);
   makeBoard(boardOffsetZ * 2, boardOffsetX, 0, -Math.PI / 2, 3);
 
-  // 5. EPIC 3-TIER ENCLOSED CHAMPIONSHIP STADIUM + WEMBLEY ARCH!
+  // 5. FULL 360° ENCLOSED EUROPEAN CHAMPIONSHIP STADIUM BOWL + CURVED CORNERS + ROOF CROWN + WEMBLEY ARCH!
   const crowdTorsoPositions = [];
   const crowdTorsoColors = [];
   const crowdHeadPositions = [];
@@ -771,18 +771,63 @@ export function buildStadium(scene, config, teamsConfig, renderer, options = {})
   const crowdPhases = [];
   const skinPalette = ['#f2c1a0', '#e0a980', '#c98e64', '#9e623f', '#73452c'];
 
-  const buildStand = (x, z, rotY, width, mainColor, accentColor) => {
+  const lowerRows = 9;
+  const upperRows = 8;
+  const topRows = 6;
+  const rowDepth = 1.9;
+  const rowHeight = 1.08;
+  const y2 = lowerRows * rowHeight + 1.5;
+  const z2 = lowerRows * rowDepth + 2.5;
+  const y3 = y2 + 0.6 + upperRows * rowHeight + 2.1;
+  const z3 = z2 + 2.0 + upperRows * rowDepth + 2.6;
+  const backWallH = y3 + 2.5 + topRows * rowHeight + 5.2;
+  const backZ = z3 + 2.4 + topRows * rowDepth + 1.4;
+  const roofDepth = backZ + 14;
+  const roofY = backWallH + 4.2;
+
+  const seatBlueMat = new THREE.MeshStandardMaterial({ color: '#13429c', roughness: 0.62 });
+  const seatRedMat = new THREE.MeshStandardMaterial({ color: '#8c1726', roughness: 0.62 });
+  const seatCornerMat = new THREE.MeshStandardMaterial({ color: '#0f2d56', roughness: 0.64 });
+  const seatDarkMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.72 });
+  const cyanHaloMat = new THREE.MeshBasicMaterial({ color: '#38bdf8' });
+  const redHaloMat = new THREE.MeshBasicMaterial({ color: '#fb7185' });
+  const roofLampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.45, 1.85, 2.05), toneMapped: false });
+
+  const innerHalfX = boardOffsetX + 5.2;
+  const innerHalfZ = boardOffsetZ + 5.2;
+  const cornerR = 16;
+
+  // Shared helper to place cheering spectators along any local stand row
+  const addCrowdAlongRow = (width, localY, localZ, rotY, originPos, mainColor, accentColor, spacing, skipRate) => {
+    const count = Math.floor(width / spacing);
+    const jacketPalette = [mainColor, mainColor, accentColor, '#e2e8f0', '#1e293b', '#0f172a', '#d9f94e'];
+    for (let s = 0; s < count; s++) {
+      if (Math.random() < skipRate) continue;
+      const lx = -width / 2 + 2 + s * spacing;
+      if (width > 30 && Math.abs(lx % 34) < 1.8) continue;
+      const local = new THREE.Vector3(lx, localY, localZ);
+      const worldT = local.clone().add(new THREE.Vector3(0, 0.72, 0)).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY).add(originPos);
+      const worldH = local.clone().add(new THREE.Vector3(0, 1.48, 0)).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY).add(originPos);
+      crowdTorsoPositions.push(worldT);
+      crowdTorsoColors.push(new THREE.Color(jacketPalette[Math.floor(Math.random() * jacketPalette.length)]));
+      crowdHeadPositions.push(worldH);
+      crowdHeadColors.push(new THREE.Color(skinPalette[Math.floor(Math.random() * skinPalette.length)]));
+      crowdPhases.push(Math.random() * Math.PI * 2);
+    }
+  };
+
+  // Straight 3-Tier Grandstand Section (reused on all 4 sides, stopping flush at curved corner tangent!)
+  const buildStand = (x, z, rotY, width, mainColor, accentColor, hasTunnel = false) => {
     const group = new THREE.Group();
     group.position.set(x, 0, z);
     group.rotation.y = rotY;
+    const seatMat = mainColor.startsWith('#1') ? seatBlueMat : seatRedMat;
+    const haloMat = mainColor.startsWith('#1') ? cyanHaloMat : redHaloMat;
 
-    const lowerRows = 9;
-    const upperRows = 8;
-    const topRows = 6;
-    const rowDepth = 1.85;
-    const rowHeight = 1.05;
-    const seatMat = new THREE.MeshStandardMaterial({ color: mainColor, roughness: 0.65 });
-    const seatDarkMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.72 });
+    // Concrete concourse retaining wall behind touchline
+    const frontWall = new THREE.Mesh(new THREE.BoxGeometry(width, 1.25, 0.6), darkConcreteMat);
+    frontWall.position.set(0, 0.62, -0.9);
+    group.add(frontWall);
 
     const populateTier = (rows, yOffset, zOffset, spacing, skipRate) => {
       for (let r = 0; r < rows; r++) {
@@ -794,121 +839,223 @@ export function buildStadium(scene, config, teamsConfig, renderer, options = {})
         step.position.set(0, yOffset + h / 2, zOffset + r * rowDepth);
         step.receiveShadow = true;
         group.add(step);
-
-        const count = Math.floor(width / spacing);
-        for (let s = 0; s < count; s++) {
-          if (Math.random() < skipRate) continue;
-          const lx = -width / 2 + 2 + s * spacing;
-          if (Math.abs(lx % 34) < 1.8) continue;
-          const local = new THREE.Vector3(lx, yOffset + h, zOffset + r * rowDepth);
-          const worldT = local.clone().add(new THREE.Vector3(0, 0.72, 0)).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY).add(group.position);
-          const worldH = local.clone().add(new THREE.Vector3(0, 1.48, 0)).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY).add(group.position);
-          const jacketPalette = [mainColor, mainColor, accentColor, '#e2e8f0', '#1e293b', '#0f172a', '#d9f94e'];
-          crowdTorsoPositions.push(worldT);
-          crowdTorsoColors.push(new THREE.Color(jacketPalette[Math.floor(Math.random() * jacketPalette.length)]));
-          crowdHeadPositions.push(worldH);
-          crowdHeadColors.push(new THREE.Color(skinPalette[Math.floor(Math.random() * skinPalette.length)]));
-          crowdPhases.push(Math.random() * Math.PI * 2);
-        }
+        addCrowdAlongRow(width, yOffset + h, zOffset + r * rowDepth, rotY, group.position, mainColor, accentColor, spacing, skipRate);
       }
     };
 
-    populateTier(lowerRows, 0, 0, 4.2, 0.28);
+    populateTier(lowerRows, 0, 0, 4.4, 0.3);
 
-    // Tier 2 LED halo ring
-    const y2 = lowerRows * rowHeight + 1.4;
-    const z2 = lowerRows * rowDepth + 2.4;
-    const halo1 = new THREE.Mesh(
-      new THREE.BoxGeometry(width, 1.15, 0.35),
-      new THREE.MeshBasicMaterial({ color: accentColor })
-    );
+    // Tier 2 LED fascia ribbon & concourse deck
+    const halo1 = new THREE.Mesh(new THREE.BoxGeometry(width, 1.15, 0.38), haloMat);
     halo1.position.set(0, y2, z2 - 1.2);
     group.add(halo1);
-    const slab1 = new THREE.Mesh(new THREE.BoxGeometry(width + 0.6, 2.8, 3.6), concreteMat);
-    slab1.position.set(0, y2 - 0.8, z2 + 0.6);
+    const slab1 = new THREE.Mesh(new THREE.BoxGeometry(width + 0.6, 2.8, 3.8), concreteMat);
+    slab1.position.set(0, y2 - 0.8, z2 + 0.7);
     group.add(slab1);
 
-    populateTier(upperRows, y2 + 0.6, z2 + 2.0, 5.2, 0.36);
+    populateTier(upperRows, y2 + 0.6, z2 + 2.0, 5.4, 0.38);
 
-    // Tier 3 VIP skyboxes + illuminated volt ribbon!
-    const y3 = y2 + 0.6 + upperRows * rowHeight + 2.0;
-    const z3 = z2 + 2.0 + upperRows * rowDepth + 2.6;
-    const skybox = new THREE.Mesh(new THREE.BoxGeometry(width, 3.6, 3.8), glassMat);
-    skybox.position.set(0, y3 + 0.8, z3 + 0.4);
+    // Tier 3 Glass VIP Skyboxes & Media Press Gallery + Volt Glow Ribbon
+    const skybox = new THREE.Mesh(new THREE.BoxGeometry(width, 3.8, 4.0), glassMat);
+    skybox.position.set(0, y3 + 0.9, z3 + 0.4);
     group.add(skybox);
-    const halo2 = new THREE.Mesh(new THREE.BoxGeometry(width, 0.65, 0.35), voltGlowMat);
+    const skyFrame = new THREE.Mesh(new THREE.BoxGeometry(width, 0.55, 4.2), steelMat);
+    skyFrame.position.set(0, y3 + 2.8, z3 + 0.4);
+    group.add(skyFrame);
+    const halo2 = new THREE.Mesh(new THREE.BoxGeometry(width, 0.65, 0.38), voltGlowMat);
     halo2.position.set(0, y3 - 1.1, z3 - 1.2);
     group.add(halo2);
 
-    populateTier(topRows, y3 + 2.4, z3 + 2.4, 6.2, 0.44);
+    populateTier(topRows, y3 + 2.5, z3 + 2.4, 6.4, 0.45);
 
-    // Outer architectural stadium facade wall (Nano Banana concrete!)
-    const backWallH = y3 + 2.4 + topRows * rowHeight + 4.8;
-    const backZ = z3 + 2.4 + topRows * rowDepth + 1.2;
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(width + 2, backWallH, 1.8), concreteMat);
+    // Monumental Architectural Exterior Concrete Curtain Wall + Vertical Facade Fins
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(width + 1.5, backWallH, 2.0), concreteMat);
     backWall.position.set(0, backWallH / 2, backZ);
     group.add(backWall);
 
-    // Sweeping cantilevered steel roof canopy
-    const roofDepth = backZ + 12;
-    const roofY = backWallH + 3.8;
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(width + 5, 1.1, roofDepth), whiteSteelMat);
-    roof.position.set(0, roofY, backZ / 2 - 4.5);
+    const extBand = new THREE.Mesh(new THREE.BoxGeometry(width + 1.8, 2.2, 0.6), haloMat);
+    extBand.position.set(0, backWallH * 0.58, backZ + 1.1);
+    group.add(extBand);
+
+    // Sweeping Cantilevered Roof Canopy + Steel Lattice Trusses + Ocular Halo Lamp Strip
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(width + 2, 1.15, roofDepth), whiteSteelMat);
+    roof.position.set(0, roofY, backZ / 2 - 4.8);
     roof.rotation.x = 0.06;
     roof.castShadow = true;
     group.add(roof);
 
-    // Glowing roof halo light strip (triggers crisp subtle bloom!)
-    const roofLamp = new THREE.Mesh(
-      new THREE.BoxGeometry(width - 12, 0.35, 1.2),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.9, 2.1), toneMapped: false })
-    );
-    roofLamp.position.set(0, roofY - 0.8, 0.5);
+    const roofLamp = new THREE.Mesh(new THREE.BoxGeometry(width - 2, 0.38, 1.3), roofLampMat);
+    roofLamp.position.set(0, roofY - 0.82, 0.5);
     group.add(roofLamp);
 
-    // Massive diagonal steel roof ribs
-    const ribs = 9;
+    const ribs = 8;
     for (let i = 0; i < ribs; i++) {
       const rx = -width / 2 + (i / (ribs - 1)) * width;
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.4, roofDepth - 2), steelMat);
-      beam.position.set(rx, roofY - 0.75, backZ / 2 - 4);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.45, roofDepth - 1.5), steelMat);
+      beam.position.set(rx, roofY - 0.78, backZ / 2 - 4.5);
       beam.rotation.x = 0.06;
       group.add(beam);
 
-      const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.85, roofY + 2, 10), steelMat);
-      pylon.position.set(rx, (roofY + 2) / 2, backZ + 0.2);
+      const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.95, roofY + 2, 10), steelMat);
+      pylon.position.set(rx, (roofY + 2) / 2, backZ + 0.5);
       group.add(pylon);
+    }
+
+    // Center Players' Entrance Tunnel Canopy & Glowing Mouth (North touchline!)
+    if (hasTunnel) {
+      const tun = new THREE.Group();
+      tun.position.set(0, 0, -0.8);
+      const tArch = new THREE.Mesh(new THREE.BoxGeometry(11.5, 5.2, 6.2), darkConcreteMat);
+      tArch.position.set(0, 2.6, 2.4);
+      tun.add(tArch);
+      const tMouth = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 3.8), new THREE.MeshBasicMaterial({ color: '#020617' }));
+      tMouth.position.set(0, 1.9, -0.72);
+      tMouth.rotation.y = Math.PI;
+      tun.add(tMouth);
+      const tNeon = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.28, 0.3), voltGlowMat);
+      tNeon.position.set(0, 4.15, -0.74);
+      tun.add(tNeon);
+      // Matchday entrance carpet extending toward touchline
+      const carpet = new THREE.Mesh(
+        new THREE.PlaneGeometry(6.8, 5.6),
+        new THREE.MeshStandardMaterial({ color: '#0f766e', roughness: 0.85 })
+      );
+      carpet.rotation.x = -Math.PI / 2;
+      carpet.position.set(0, 0.03, -3.5);
+      tun.add(carpet);
+      group.add(tun);
     }
 
     stadiumGroup.add(group);
   };
 
-  buildStand(0, -boardOffsetZ - 5.2, Math.PI, pitch.length + 28, '#13429c', '#38bdf8');
-  buildStand(0, boardOffsetZ + 5.2, 0, pitch.length + 28, '#8c1726', '#fb7185');
-  buildStand(-boardOffsetX - 5.2, 0, -Math.PI / 2, pitch.width + 28, '#1550b8', '#60a5fa');
-  buildStand(boardOffsetX + 5.2, 0, Math.PI / 2, pitch.width + 28, '#a61c2e', '#f87171');
+  buildStand(0, -innerHalfZ, Math.PI, Math.max(40, (innerHalfX - cornerR) * 2), '#13429c', '#38bdf8', true);
+  buildStand(0, innerHalfZ, 0, Math.max(40, (innerHalfX - cornerR) * 2), '#8c1726', '#fb7185', false);
+  buildStand(-innerHalfX, 0, -Math.PI / 2, Math.max(40, (innerHalfZ - cornerR) * 2), '#1550b8', '#60a5fa', false);
+  buildStand(innerHalfX, 0, Math.PI / 2, Math.max(40, (innerHalfZ - cornerR) * 2), '#a61c2e', '#f87171', false);
+
+  // Seamless 90° Curved Corner Bowl Quadrants (closes ALL 4 stadium corners cleanly!)
+  const buildCornerBowl = (sx, sz) => {
+    const cx = sx * (innerHalfX - cornerR);
+    const cz = sz * (innerHalfZ - cornerR);
+    const segs = 7;
+    const baseAngle =
+      sx > 0 && sz > 0 ? 0
+      : sx > 0 && sz < 0 ? Math.PI * 0.5
+      : sx < 0 && sz < 0 ? Math.PI
+      : Math.PI * 1.5;
+
+    for (let k = 0; k < segs; k++) {
+      const a = baseAngle + ((k + 0.5) / segs) * (Math.PI * 0.5);
+      const dirX = Math.sin(a);
+      const dirZ = Math.cos(a);
+      const segGroup = new THREE.Group();
+      const rotY = a;
+      segGroup.position.set(cx, 0, cz);
+      segGroup.rotation.y = rotY;
+
+      const dAng = (Math.PI * 0.5) / segs;
+      const chordAt = (r) => 2 * r * Math.sin(dAng * 0.5) * 1.12;
+
+      // Front wall
+      const fw = new THREE.Mesh(new THREE.BoxGeometry(chordAt(cornerR - 0.8), 1.25, 0.6), darkConcreteMat);
+      fw.position.set(0, 0.62, cornerR - 0.9);
+      segGroup.add(fw);
+
+      const addTierArc = (rows, yOffset, zOffset, spacing, skipRate) => {
+        for (let r = 0; r < rows; r++) {
+          const zPos = cornerR + zOffset + r * rowDepth;
+          const h = rowHeight * (r + 1);
+          const w = chordAt(zPos);
+          const step = new THREE.Mesh(
+            new THREE.BoxGeometry(w, h, rowDepth),
+            r % 4 === 1 ? seatDarkMat : seatCornerMat
+          );
+          step.position.set(0, yOffset + h / 2, zPos);
+          step.receiveShadow = true;
+          segGroup.add(step);
+
+          if (k % 2 === 0 && r % 2 === 0) {
+            addCrowdAlongRow(w * 0.78, yOffset + h, zPos, rotY, new THREE.Vector3(cx, 0, cz), '#1550b8', '#38bdf8', spacing, skipRate);
+          }
+        }
+      };
+
+      addTierArc(lowerRows, 0, 0, 4.6, 0.36);
+
+      const halo1 = new THREE.Mesh(new THREE.BoxGeometry(chordAt(cornerR + z2 - 1.2), 1.15, 0.38), cyanHaloMat);
+      halo1.position.set(0, y2, cornerR + z2 - 1.2);
+      segGroup.add(halo1);
+
+      const slab1 = new THREE.Mesh(new THREE.BoxGeometry(chordAt(cornerR + z2 + 0.7), 2.8, 3.8), concreteMat);
+      slab1.position.set(0, y2 - 0.8, cornerR + z2 + 0.7);
+      segGroup.add(slab1);
+
+      addTierArc(upperRows, y2 + 0.6, z2 + 2.0, 5.6, 0.44);
+
+      const sky = new THREE.Mesh(new THREE.BoxGeometry(chordAt(cornerR + z3 + 0.4), 3.8, 4.0), glassMat);
+      sky.position.set(0, y3 + 0.9, cornerR + z3 + 0.4);
+      segGroup.add(sky);
+
+      const halo2 = new THREE.Mesh(new THREE.BoxGeometry(chordAt(cornerR + z3 - 1.2), 0.65, 0.38), voltGlowMat);
+      halo2.position.set(0, y3 - 1.1, cornerR + z3 - 1.2);
+      segGroup.add(halo2);
+
+      addTierArc(topRows, y3 + 2.5, z3 + 2.4, 6.8, 0.5);
+
+      const bw = new THREE.Mesh(new THREE.BoxGeometry(chordAt(cornerR + backZ), backWallH, 2.2), concreteMat);
+      bw.position.set(0, backWallH / 2, cornerR + backZ);
+      segGroup.add(bw);
+
+      const rMid = cornerR + backZ / 2 - 4.5;
+      const rf = new THREE.Mesh(new THREE.BoxGeometry(chordAt(cornerR + backZ) * 1.05, 1.15, roofDepth), whiteSteelMat);
+      rf.position.set(0, roofY, rMid);
+      rf.rotation.x = 0.06;
+      segGroup.add(rf);
+
+      const rLamp = new THREE.Mesh(new THREE.BoxGeometry(chordAt(cornerR + 0.5), 0.38, 1.3), roofLampMat);
+      rLamp.position.set(0, roofY - 0.82, cornerR + 0.5);
+      segGroup.add(rLamp);
+
+      if (k === 3) {
+        // Integrated Corner Concourse Tower / Stairwell Pylon
+        const tower = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4.0, roofY + 6, 12), concreteMat);
+        tower.position.set(0, (roofY + 6) / 2, cornerR + backZ + 2.5);
+        segGroup.add(tower);
+      }
+
+      stadiumGroup.add(segGroup);
+      void dirX;
+      void dirZ;
+    }
+  };
+
+  buildCornerBowl(-1, -1);
+  buildCornerBowl(1, -1);
+  buildCornerBowl(-1, 1);
+  buildCornerBowl(1, 1);
 
   // 6. ICONIC SOARING WEMBLEY-STYLE ILLUMINATED STEEL ARCH OVER THE STADIUM!
-  const archSpan = pitch.length + 95;
+  const archSpan = pitch.length + 120;
   const archCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-archSpan / 2, 0, -boardOffsetZ - 38),
-    new THREE.Vector3(-archSpan * 0.28, 128, -boardOffsetZ * 0.35),
-    new THREE.Vector3(0, 162, 0),
-    new THREE.Vector3(archSpan * 0.28, 128, boardOffsetZ * 0.35),
-    new THREE.Vector3(archSpan / 2, 0, boardOffsetZ + 38),
+    new THREE.Vector3(-archSpan / 2, 0, -innerHalfZ - backZ * 0.65),
+    new THREE.Vector3(-archSpan * 0.28, 134, -innerHalfZ * 0.38),
+    new THREE.Vector3(0, 172, 0),
+    new THREE.Vector3(archSpan * 0.28, 134, innerHalfZ * 0.38),
+    new THREE.Vector3(archSpan / 2, 0, innerHalfZ + backZ * 0.65),
   ]);
-  const archMesh = new THREE.Mesh(new THREE.TubeGeometry(archCurve, 64, 2.6, 12, false), whiteSteelMat);
+  const archMesh = new THREE.Mesh(new THREE.TubeGeometry(archCurve, 64, 2.7, 12, false), whiteSteelMat);
   stadiumGroup.add(archMesh);
 
   // Subtle glowing cyan-teal LED spine along the Wembley arch!
   const archGlow = new THREE.Mesh(
-    new THREE.TubeGeometry(archCurve, 64, 0.72, 8, false),
+    new THREE.TubeGeometry(archCurve, 64, 0.74, 8, false),
     new THREE.MeshBasicMaterial({ color: new THREE.Color(0.65, 1.65, 1.65), toneMapped: false })
   );
   archGlow.position.y = -1.6;
   stadiumGroup.add(archGlow);
 
-  // HDR Floodlight Lamps + Atmospheric Shader-Based Volumetric Light Shafts!
+  // HDR Roof-Integrated Corner Floodlight Arrays + Soft Volumetric Light Shafts!
   const lampGlowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.5, 2.7), toneMapped: false });
   const volBeamMat = createVolumetricBeamMaterial('#b9ddff');
   const volBeams = [];
@@ -918,31 +1065,26 @@ export function buildStadium(scene, config, teamsConfig, renderer, options = {})
     group.position.set(cx, 0, cz);
     group.lookAt(0, 0, 0);
 
-    const pylon = new THREE.Mesh(new THREE.CylinderGeometry(12, 15, 42, 14), darkConcreteMat);
-    pylon.position.set(0, 21, -8);
-    group.add(pylon);
-
-    const poleH = 82;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.85, poleH, 10), steelMat);
-    pole.position.y = poleH / 2;
-    pole.rotation.x = 0.06;
-    group.add(pole);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.9, roofY + 26, 10), steelMat);
+    mast.position.set(0, (roofY + 26) / 2, -6);
+    mast.rotation.x = 0.08;
+    group.add(mast);
 
     const head = new THREE.Group();
-    head.position.set(0, poleH - 1, 2.5);
-    head.rotation.x = 0.42;
-    head.add(new THREE.Mesh(new THREE.BoxGeometry(18, 9.5, 1.4), steelMat));
+    head.position.set(0, roofY + 22, -1);
+    head.rotation.x = 0.44;
+    head.add(new THREE.Mesh(new THREE.BoxGeometry(19, 9.5, 1.5), steelMat));
     for (let r = 0; r < 3; r++) {
       for (let c = 0; c < 6; c++) {
-        const bulb = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.0), lampGlowMat);
-        bulb.position.set(-6.8 + c * 2.7, -2.5 + r * 2.5, 0.78);
+        const bulb = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 2.0), lampGlowMat);
+        bulb.position.set(-6.9 + c * 2.75, -2.5 + r * 2.5, 0.82);
         head.add(bulb);
       }
     }
 
     // Soft Volumetric Spotlight Shaft fading out smoothly from floodlight head into stadium air!
-    const beamLen = 84;
-    const beamGeo = new THREE.CylinderGeometry(7.0, 26, beamLen, 24, 1, true);
+    const beamLen = 90;
+    const beamGeo = new THREE.CylinderGeometry(7.0, 27, beamLen, 24, 1, true);
     beamGeo.translate(0, -beamLen / 2, 0);
     const beam = new THREE.Mesh(beamGeo, volBeamMat);
     beam.position.set(0, 0, 1.4);
@@ -955,21 +1097,21 @@ export function buildStadium(scene, config, teamsConfig, renderer, options = {})
     stadiumGroup.add(group);
   };
 
-  buildFloodlight(-boardOffsetX - 10, -boardOffsetZ - 10);
-  buildFloodlight(boardOffsetX + 10, -boardOffsetZ - 10);
-  buildFloodlight(-boardOffsetX - 10, boardOffsetZ + 10);
-  buildFloodlight(boardOffsetX + 10, boardOffsetZ + 10);
+  buildFloodlight(-innerHalfX + 6, -innerHalfZ + 6);
+  buildFloodlight(innerHalfX - 6, -innerHalfZ + 6);
+  buildFloodlight(-innerHalfX + 6, innerHalfZ - 6);
+  buildFloodlight(innerHalfX - 6, innerHalfZ - 6);
 
-  // Giant Dual Jumbotrons suspended high above both goals!
+  // Giant Dual Jumbotrons integrated cleanly onto the East & West upper bowl fascia!
   const jumboTex = createJumbotronTexture(teamsConfig.blue.labelEs, teamsConfig.red.labelEs);
   const jumboMat = new THREE.MeshBasicMaterial({ map: jumboTex });
   [-1, 1].forEach((side) => {
     const sg = new THREE.Group();
-    sg.position.set(side * (boardOffsetX + 42), 54, 0);
+    sg.position.set(side * (innerHalfX + z3 + 2.5), roofY - 12.5, 0);
     sg.rotation.y = side === 1 ? -Math.PI / 2 : Math.PI / 2;
-    sg.add(new THREE.Mesh(new THREE.BoxGeometry(38, 15, 2.2), steelMat));
-    const disp = new THREE.Mesh(new THREE.PlaneGeometry(35.5, 13.0), jumboMat);
-    disp.position.z = 1.18;
+    sg.add(new THREE.Mesh(new THREE.BoxGeometry(40, 15.5, 2.4), steelMat));
+    const disp = new THREE.Mesh(new THREE.PlaneGeometry(37.5, 13.5), jumboMat);
+    disp.position.z = 1.26;
     sg.add(disp);
     stadiumGroup.add(sg);
   });
@@ -1007,21 +1149,55 @@ export function buildStadium(scene, config, teamsConfig, renderer, options = {})
   stadiumGroup.add(torsoMesh);
   stadiumGroup.add(headMesh);
 
-  // Team glass dugouts
-  [-22, 22].forEach((bx, idx) => {
+  // Authentic Pitchside Team Glass Dugouts with Bucket Seats + Broadcast Corner Cameras!
+  [-24, 24].forEach((bx, idx) => {
     const dugout = new THREE.Group();
-    dugout.position.set(bx, 0, -boardOffsetZ + 3.2);
+    dugout.position.set(bx, 0, -boardOffsetZ + 2.8);
     const benchColor = idx === 0 ? '#1677ff' : '#f02d47';
-    const base = new THREE.Mesh(new THREE.BoxGeometry(14, 0.7, 2.2), new THREE.MeshStandardMaterial({ color: benchColor }));
-    base.position.y = 0.55;
+    const seatColMat = new THREE.MeshStandardMaterial({ color: benchColor, roughness: 0.45 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.45, 2.4), darkConcreteMat);
+    base.position.y = 0.22;
     dugout.add(base);
-    const glassBack = new THREE.Mesh(new THREE.BoxGeometry(14.4, 2.8, 0.16), glassMat);
-    glassBack.position.set(0, 2.0, -1.0);
+    for (let s = 0; s < 6; s++) {
+      const sx = -5.5 + s * 2.2;
+      const cushion = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.28, 1.0), seatColMat);
+      cushion.position.set(sx, 0.72, 0.15);
+      dugout.add(cushion);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.25, 0.25), seatColMat);
+      back.position.set(sx, 1.35, -0.35);
+      back.rotation.x = -0.14;
+      dugout.add(back);
+    }
+    const glassBack = new THREE.Mesh(new THREE.BoxGeometry(15.8, 3.0, 0.16), glassMat);
+    glassBack.position.set(0, 1.9, -1.05);
     dugout.add(glassBack);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(14.4, 0.22, 2.6), whiteSteelMat);
-    roof.position.set(0, 3.4, 0);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(16.0, 0.22, 2.9), whiteSteelMat);
+    roof.position.set(0, 3.45, 0);
     dugout.add(roof);
     stadiumGroup.add(dugout);
+  });
+
+  // Pitchside TV Broadcast Camera Tripods behind both goals & corners
+  [
+    [-halfL - 6.5, -24, Math.PI * 0.42],
+    [-halfL - 6.5, 24, Math.PI * 0.58],
+    [halfL + 6.5, -24, -Math.PI * 0.42],
+    [halfL + 6.5, 24, -Math.PI * 0.58],
+  ].forEach(([cx, cz, ry]) => {
+    const camRig = new THREE.Group();
+    camRig.position.set(cx, 0, cz);
+    camRig.rotation.y = ry;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.16, 1.85, 6), steelMat);
+    pole.position.y = 0.92;
+    camRig.add(pole);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.48, 0.95), darkConcreteMat);
+    body.position.set(0, 1.95, 0);
+    camRig.add(body);
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.55, 8), steelMat);
+    lens.rotation.x = Math.PI / 2;
+    lens.position.set(0, 1.95, 0.65);
+    camRig.add(lens);
+    stadiumGroup.add(camRig);
   });
 
   // 8. REALISTIC NIGHT-STADIUM DIRECTIONAL LIGHTING + RAZOR-SHARP DYNAMIC SHADOWS!

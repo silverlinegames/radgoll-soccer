@@ -5,7 +5,7 @@ import { renderGlbPortrait } from '../engine/playerPortrait';
 import { assetPath } from '../engine/assetPath';
 
 /**
- * Authentic FC 27 Card Renderer with chest-up REAL 3D jugador2.glb portrait
+ * Authentic FC 27 Card Renderer with chest-up REAL 3D jugador3.glb portrait
  * and zero-clipping shield framing across all sizes!
  */
 export default function PlayerCard({
@@ -97,7 +97,7 @@ export default function PlayerCard({
         />
 
         <div className={`relative flex h-full flex-col justify-between ${padCls}`}>
-          {/* Top Row: OVR + Position (upper-left slot) + CHEST-UP 3D jugador2.glb Portrait */}
+          {/* Top Row: OVR + Position (upper-left slot) + CHEST-UP 3D jugador3.glb Portrait */}
           <div className="relative flex flex-1 items-start pt-1">
             <div className="z-10 flex flex-col items-center pl-1 leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)]">
               <span className={`font-display font-black tabular-nums ${ovrSize}`}>{ovr}</span>

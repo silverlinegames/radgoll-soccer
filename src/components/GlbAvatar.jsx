@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { getKitAppearance, renderGlbPortrait } from '../engine/playerPortrait';
 
 /**
- * Circular avatar rendered directly from the real jugador2.glb 3D model!
+ * Circular avatar rendered directly from the real jugador3.glb 3D model!
  */
 export default function GlbAvatar({
   equipped = {},
