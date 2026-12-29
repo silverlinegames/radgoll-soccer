@@ -1,0 +1,349 @@
+{
+  "version": "2.0",
+  "currencies": {
+    "rc": { "symbol": "RC", "nameEs": "Monedas Ragdoll", "nameEn": "Ragdoll Coins" }
+  },
+  "cardFamilies": [
+    {
+      "id": "bronze_geom",
+      "family": "bronze",
+      "rarity": "common",
+      "nameEs": "Bronce Geométrico",
+      "nameEn": "Bronze Geometric",
+      "league": "RSC-2",
+      "nation": "ES",
+      "image": "/cards/bronze_geom.png",
+      "bonus": { "pac": 0, "sho": 0, "pas": 0, "dri": 0, "def": 0, "phy": 0 },
+      "chemBonus": 0,
+      "theme": {
+        "bg": "linear-gradient(155deg, #c98f6b 0%, #8f573a 52%, #5c3420 100%)",
+        "border": "#e7b999",
+        "accent": "#ffdfca",
+        "text": "#231209",
+        "subText": "#3c2112",
+        "pattern": "geom",
+        "glow": "rgba(214, 146, 102, 0.35)"
+      }
+    },
+    {
+      "id": "silver_geom",
+      "family": "silver",
+      "rarity": "common",
+      "nameEs": "Plata Geométrico",
+      "nameEn": "Silver Geometric",
+      "league": "RSC-1",
+      "nation": "ES",
+      "image": "/cards/silver_geom.png",
+      "bonus": { "pac": 2, "sho": 1, "pas": 2, "dri": 1, "def": 1, "phy": 1 },
+      "chemBonus": 1,
+      "theme": {
+        "bg": "linear-gradient(155deg, #e5e9ee 0%, #a8b2be 52%, #68727e 100%)",
+        "border": "#f8fafc",
+        "accent": "#ffffff",
+        "text": "#161d24",
+        "subText": "#2e3844",
+        "pattern": "geom",
+        "glow": "rgba(210, 224, 240, 0.4)"
+      }
+    },
+    {
+      "id": "gold_geom",
+      "family": "gold",
+      "rarity": "rare",
+      "nameEs": "Oro Geométrico",
+      "nameEn": "Gold Geometric",
+      "league": "RCL",
+      "nation": "ES",
+      "image": "/cards/gold_geom.png",
+      "bonus": { "pac": 3, "sho": 3, "pas": 2, "dri": 3, "def": 2, "phy": 2 },
+      "chemBonus": 2,
+      "theme": {
+        "bg": "linear-gradient(155deg, #f5d87e 0%, #d4a63d 52%, #8e6816 100%)",
+        "border": "#fff2be",
+        "accent": "#fff8db",
+        "text": "#231903",
+        "subText": "#473307",
+        "pattern": "geom",
+        "glow": "rgba(245, 208, 92, 0.48)"
+      }
+    },
+    {
+      "id": "special_neon",
+      "family": "special",
+      "rarity": "epic",
+      "nameEs": "Neón Cristal",
+      "nameEn": "Neon Crystal",
+      "league": "RCL",
+      "nation": "ES",
+      "image": "/cards/special_neon.png",
+      "bonus": { "pac": 5, "sho": 5, "pas": 4, "dri": 5, "def": 3, "phy": 4 },
+      "chemBonus": 2,
+      "theme": {
+        "bg": "linear-gradient(155deg, #0b1b3a 0%, #1c2463 45%, #4a1268 100%)",
+        "border": "#38bdf8",
+        "accent": "#e879f9",
+        "text": "#f8fafc",
+        "subText": "#bae6fd",
+        "pattern": "neon",
+        "glow": "rgba(56, 189, 248, 0.62)"
+      }
+    },
+    {
+      "id": "special_cosmos",
+      "family": "special",
+      "rarity": "epic",
+      "nameEs": "Galaxia Oscura",
+      "nameEn": "Dark Galaxy",
+      "league": "RCL",
+      "nation": "ES",
+      "image": "/cards/special_cosmos.png",
+      "bonus": { "pac": 4, "sho": 6, "pas": 5, "dri": 5, "def": 3, "phy": 4 },
+      "chemBonus": 2,
+      "theme": {
+        "bg": "linear-gradient(155deg, #1b102d 0%, #371c5a 48%, #10081c 100%)",
+        "border": "#d9b46d",
+        "accent": "#f5d08a",
+        "text": "#fff8ea",
+        "subText": "#d8c4f4",
+        "pattern": "cosmos",
+        "glow": "rgba(192, 132, 252, 0.56)"
+      }
+    },
+    {
+      "id": "special_icon",
+      "family": "special",
+      "rarity": "legendary",
+      "nameEs": "Icono Dorado",
+      "nameEn": "Gold Icon",
+      "league": "ICON",
+      "nation": "ES",
+      "image": "/cards/special_icon.png",
+      "bonus": { "pac": 7, "sho": 7, "pas": 6, "dri": 7, "def": 5, "phy": 6 },
+      "chemBonus": 3,
+      "theme": {
+        "bg": "linear-gradient(155deg, #fffdf7 0%, #efe4c6 50%, #c9a75c 100%)",
+        "border": "#f5d477",
+        "accent": "#b5851e",
+        "text": "#231a05",
+        "subText": "#5c4514",
+        "pattern": "icon",
+        "glow": "rgba(253, 224, 71, 0.68)"
+      }
+    },
+    {
+      "id": "special_fire",
+      "family": "special",
+      "rarity": "epic",
+      "nameEs": "Fuego Final",
+      "nameEn": "Final Blaze",
+      "league": "UCL",
+      "nation": "ES",
+      "image": "/cards/special_fire.png",
+      "bonus": { "pac": 6, "sho": 7, "pas": 3, "dri": 5, "def": 2, "phy": 5 },
+      "chemBonus": 2,
+      "theme": {
+        "bg": "linear-gradient(155deg, #431407 0%, #b45309 42%, #7c2d12 100%)",
+        "border": "#fbbf24",
+        "accent": "#fef08a",
+        "text": "#fff7ed",
+        "subText": "#fed7aa",
+        "pattern": "fire",
+        "glow": "rgba(251, 146, 60, 0.58)"
+      }
+    },
+    {
+      "id": "special_retro",
+      "family": "special",
+      "rarity": "rare",
+      "nameEs": "Flashback Ciber",
+      "nameEn": "Cyber Flashback",
+      "league": "RCL",
+      "nation": "ES",
+      "image": "/cards/special_retro.png",
+      "bonus": { "pac": 4, "sho": 4, "pas": 4, "dri": 5, "def": 2, "phy": 3 },
+      "chemBonus": 2,
+      "theme": {
+        "bg": "linear-gradient(155deg, #0b1b3a 0%, #3b0764 55%, #172554 100%)",
+        "border": "#38bdf8",
+        "accent": "#e879f9",
+        "text": "#f8fafc",
+        "subText": "#bae6fd",
+        "pattern": "neon",
+        "glow": "rgba(232, 121, 249, 0.58)"
+      }
+    },
+    {
+      "id": "special_holo",
+      "family": "special",
+      "rarity": "epic",
+      "nameEs": "Holográfica Prism",
+      "nameEn": "Holo Prism",
+      "league": "RCL",
+      "nation": "ES",
+      "image": "/cards/special_holo.png",
+      "bonus": { "pac": 6, "sho": 5, "pas": 6, "dri": 6, "def": 3, "phy": 3 },
+      "chemBonus": 2,
+      "theme": {
+        "bg": "linear-gradient(155deg, #d7f6ff 0%, #86d3f8 35%, #a78bfa 70%, #f472b6 100%)",
+        "border": "#ffffff",
+        "accent": "#0ea5e9",
+        "text": "#0f172a",
+        "subText": "#1e293b",
+        "pattern": "holo",
+        "glow": "rgba(103, 232, 249, 0.62)"
+      }
+    },
+    {
+      "id": "special_emerald",
+      "family": "special",
+      "rarity": "rare",
+      "nameEs": "Esmeralda Reactor",
+      "nameEn": "Emerald Reactor",
+      "league": "RCL",
+      "nation": "ES",
+      "image": "/cards/special_emerald.png",
+      "bonus": { "pac": 5, "sho": 4, "pas": 4, "dri": 5, "def": 4, "phy": 4 },
+      "chemBonus": 2,
+      "theme": {
+        "bg": "linear-gradient(155deg, #062b22 0%, #0b5d44 50%, #041914 100%)",
+        "border": "#34d399",
+        "accent": "#6ee7b7",
+        "text": "#ecfdf5",
+        "subText": "#a7f3d0",
+        "pattern": "emerald",
+        "glow": "rgba(52, 211, 153, 0.56)"
+      }
+    },
+    {
+      "id": "special_violet",
+      "family": "special",
+      "rarity": "rare",
+      "nameEs": "Héroe Violeta",
+      "nameEn": "Violet Hero",
+      "league": "RCL",
+      "nation": "ES",
+      "image": "/cards/special_violet.png",
+      "bonus": { "pac": 4, "sho": 5, "pas": 5, "dri": 4, "def": 3, "phy": 3 },
+      "chemBonus": 2,
+      "theme": {
+        "bg": "linear-gradient(155deg, #240b36 0%, #4c1d95 55%, #1e1b4b 100%)",
+        "border": "#fbbf24",
+        "accent": "#fde68a",
+        "text": "#faf5ff",
+        "subText": "#e9d5ff",
+        "pattern": "cosmos",
+        "glow": "rgba(192, 132, 252, 0.55)"
+      }
+    },
+    {
+      "id": "special_toty",
+      "family": "special",
+      "rarity": "legendary",
+      "nameEs": "Equipo del Año",
+      "nameEn": "Team of the Year",
+      "league": "TOTY",
+      "nation": "ES",
+      "image": "/cards/special_toty.png",
+      "bonus": { "pac": 8, "sho": 8, "pas": 7, "dri": 8, "def": 6, "phy": 7 },
+      "chemBonus": 3,
+      "theme": {
+        "bg": "linear-gradient(155deg, #061438 0%, #0d2b7a 48%, #07122b 100%)",
+        "border": "#facc15",
+        "accent": "#fde047",
+        "text": "#fef9c3",
+        "subText": "#93c5fd",
+        "pattern": "toty",
+        "glow": "rgba(250, 204, 21, 0.65)"
+      }
+    }
+  ],
+  "categories": [
+    { "id": "head", "labelEs": "HEAD & HAIR", "labelEn": "HEAD & HAIR", "subTab": "accessories" },
+    { "id": "gear", "labelEs": "ACCESSORIES & GEAR", "labelEn": "ACCESSORIES & GEAR", "subTab": "accessories" },
+    { "id": "boots", "labelEs": "BOOTS & CLEATS", "labelEn": "BOOTS & CLEATS", "subTab": "kits" },
+    { "id": "kits", "labelEs": "KITS & UNIFORMS", "labelEn": "KITS & UNIFORMS", "subTab": "kits" },
+    { "id": "celebrations", "labelEs": "CELEBRATIONS", "labelEn": "CELEBRATIONS", "subTab": "emotes" },
+    { "id": "goalFx", "labelEs": "GOAL EFFECT & SOUNDS", "labelEn": "GOAL EFFECT & SOUNDS", "subTab": "emotes" }
+  ],
+  "items": [
+    { "id": "hair_spiky", "category": "head", "nameEs": "Pelo Puntas", "nameEn": "Spiky Hair", "rarity": "common", "color": "#5c3a21", "price": 0, "defaultUnlocked": true, "hairStyle": "spiky", "accessoryType": "hair" },
+    { "id": "hair_none", "category": "head", "nameEs": "Clásico", "nameEn": "Classic Bald", "rarity": "common", "color": "#d4a988", "price": 0, "defaultUnlocked": true, "hairStyle": "bald", "accessoryType": "hair" },
+    { "id": "hair_bacon", "category": "head", "nameEs": "Pelo Bacon", "nameEn": "Bacon Hair", "rarity": "common", "color": "#3b2416", "price": 0, "defaultUnlocked": true, "hairStyle": "bacon", "accessoryType": "hair" },
+    { "id": "hat_cap_red", "category": "head", "nameEs": "Gorra Roja", "nameEn": "Baseball Cap", "rarity": "common", "color": "#dc2626", "price": 600, "defaultUnlocked": true, "accessoryType": "cap" },
+    { "id": "hat_beanie", "category": "head", "nameEs": "Gorro Knit", "nameEn": "Knitted Beanie", "rarity": "rare", "color": "#64748b", "price": 1200, "defaultUnlocked": false, "accessoryType": "beanie" },
+    { "id": "hat_cowboy", "category": "head", "nameEs": "Sombrero Vaquero", "nameEn": "Cowboy Hat", "rarity": "rare", "color": "#92400e", "price": 1600, "defaultUnlocked": false, "accessoryType": "cowboy" },
+    { "id": "hat_crown", "category": "head", "nameEs": "Corona FC", "nameEn": "Gold Crown", "rarity": "legendary", "color": "#facc15", "price": 4500, "defaultUnlocked": false, "accessoryType": "crown" },
+
+    { "id": "gear_none", "category": "gear", "nameEs": "Sin Accesorios", "nameEn": "None (Default)", "rarity": "common", "color": "#334155", "price": 0, "defaultUnlocked": true, "gearType": "none" },
+    { "id": "gear_glasses", "category": "gear", "nameEs": "Lentes Retro", "nameEn": "Retro Glasses", "rarity": "common", "color": "#111827", "price": 700, "defaultUnlocked": true, "gearType": "glasses" },
+    { "id": "gear_headband", "category": "gear", "nameEs": "Cinta Deportiva", "nameEn": "Pro Headband", "rarity": "common", "color": "#f8fafc", "price": 800, "defaultUnlocked": true, "gearType": "headband" },
+    { "id": "gear_headset", "category": "gear", "nameEs": "Gaming Headset", "nameEn": "Gaming Headset", "rarity": "epic", "color": "#84cc16", "price": 2400, "defaultUnlocked": false, "gearType": "headset" },
+    { "id": "gear_visor", "category": "gear", "nameEs": "Visor Neón", "nameEn": "Cyber Visor", "rarity": "legendary", "color": "#22d3ee", "price": 3800, "defaultUnlocked": false, "gearType": "visor" },
+
+    { "id": "boot_red_pro", "category": "boots", "nameEs": "Botas Rojas FC", "nameEn": "FC Red Cleats", "rarity": "common", "color": "#dc2626", "price": 0, "defaultUnlocked": true },
+    { "id": "boot_white_classic", "category": "boots", "nameEs": "Clásicas Blancas", "nameEn": "Classic White", "rarity": "common", "color": "#f8fafc", "price": 750, "defaultUnlocked": true, "statBoost": { "pas": 1 } },
+    { "id": "boot_cyan_speed", "category": "boots", "nameEs": "Turquesa Sprint", "nameEn": "Aqua Vapor", "rarity": "rare", "color": "#22d3ee", "price": 2200, "defaultUnlocked": false, "statBoost": { "pac": 2, "dri": 1 } },
+    { "id": "boot_gold_icon", "category": "boots", "nameEs": "Botín de Oro", "nameEn": "Golden Boot", "rarity": "legendary", "color": "#facc15", "price": 5800, "defaultUnlocked": false, "statBoost": { "sho": 3, "pac": 1 } },
+
+    { "id": "kit_red_home", "category": "kits", "nameEs": "Local Rojo / Oro", "nameEn": "Home Red / Gold", "rarity": "common", "color": "#dc2626", "secondary": "#facc15", "price": 0, "defaultUnlocked": true, "kitKey": "red" },
+    { "id": "kit_blue_away", "category": "kits", "nameEs": "Visita Azul Real", "nameEn": "Away Royal Blue", "rarity": "common", "color": "#1d4ed8", "secondary": "#e0f2fe", "price": 0, "defaultUnlocked": true, "kitKey": "blue" },
+    { "id": "kit_emerald_pro", "category": "kits", "nameEs": "Esmeralda Pro", "nameEn": "Emerald Third", "rarity": "rare", "color": "#059669", "secondary": "#6ee7b7", "price": 1400, "defaultUnlocked": false, "kitKey": "blue_gk" },
+    { "id": "kit_gold_elite", "category": "kits", "nameEs": "Élite Dorado", "nameEn": "Elite Gold", "rarity": "epic", "color": "#d97706", "secondary": "#fef08a", "price": 2600, "defaultUnlocked": false, "kitKey": "red_gk" },
+
+    { "id": "cel_plop", "category": "celebrations", "nameEs": "Ragdoll Plop", "nameEn": "Ragdoll Plop", "rarity": "common", "color": "#22d3ee", "price": 0, "defaultUnlocked": true },
+    { "id": "cel_siu", "category": "celebrations", "nameEs": "Salto Rey", "nameEn": "Air Fist Pump", "rarity": "rare", "color": "#facc15", "price": 1200, "defaultUnlocked": false },
+    { "id": "cel_flip", "category": "celebrations", "nameEs": "Voltereta Pro", "nameEn": "Backflip Flair", "rarity": "epic", "color": "#e879f9", "price": 2400, "defaultUnlocked": false },
+    { "id": "cel_slide", "category": "celebrations", "nameEs": "Deslizada Épica", "nameEn": "Knee Slide", "rarity": "rare", "color": "#34d399", "price": 1500, "defaultUnlocked": false },
+
+    { "id": "fx_confetti", "category": "goalFx", "nameEs": "Lluvia de Confeti", "nameEn": "Confetti Burst", "rarity": "common", "color": "#ffffff", "price": 0, "defaultUnlocked": true },
+    { "id": "fx_cyan_wave", "category": "goalFx", "nameEs": "Onda Turquesa", "nameEn": "Neon Pulse", "rarity": "rare", "color": "#22d3ee", "price": 1400, "defaultUnlocked": false },
+    { "id": "fx_gold_fire", "category": "goalFx", "nameEs": "Fuegos Dorados", "nameEn": "Golden Pyro", "rarity": "epic", "color": "#facc15", "price": 2500, "defaultUnlocked": false },
+    { "id": "fx_galaxy", "category": "goalFx", "nameEs": "Supernova FC", "nameEn": "Supernova Burst", "rarity": "legendary", "color": "#c084fc", "price": 4000, "defaultUnlocked": false }
+  ],
+  "packs": [
+    {
+      "id": "pack_bronze",
+      "nameEs": "Sobre Bronce",
+      "nameEn": "Bronze Pack",
+      "cost": 1000,
+      "itemsCount": 2,
+      "color": "from-amber-800 via-orange-700 to-stone-900",
+      "border": "border-orange-300/60",
+      "odds": { "common": 75, "rare": 20, "epic": 4, "legendary": 1 },
+      "cardChance": 0.42
+    },
+    {
+      "id": "pack_silver",
+      "nameEs": "Sobre Plata",
+      "nameEn": "Silver Pack",
+      "cost": 2400,
+      "itemsCount": 3,
+      "color": "from-slate-500 via-slate-600 to-slate-900",
+      "border": "border-slate-200/70",
+      "odds": { "common": 44, "rare": 40, "epic": 13, "legendary": 3 },
+      "cardChance": 0.56
+    },
+    {
+      "id": "pack_gold",
+      "nameEs": "Sobre Oro Jumbo",
+      "nameEn": "Gold Jumbo Pack",
+      "cost": 4800,
+      "itemsCount": 4,
+      "color": "from-amber-400 via-yellow-600 to-amber-950",
+      "border": "border-amber-200/90",
+      "odds": { "common": 18, "rare": 48, "epic": 25, "legendary": 9 },
+      "cardChance": 0.72
+    },
+    {
+      "id": "pack_special",
+      "nameEs": "Sobre Icono Neón",
+      "nameEn": "Neon Icon Pack",
+      "cost": 8500,
+      "itemsCount": 5,
+      "color": "from-cyan-500 via-indigo-700 to-fuchsia-900",
+      "border": "border-cyan-300",
+      "odds": { "common": 0, "rare": 28, "epic": 50, "legendary": 22 },
+      "cardChance": 0.88
+    }
+  ]
+}

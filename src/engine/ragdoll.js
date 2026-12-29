@@ -1,0 +1,1531 @@
+import * as THREE from 'three';
+import { createFaceTextures, createNumberBadgeTexture, createJerseyFrontTexture } from './textures';
+import { createJugadorInstance, applyHeadAccessories } from './glbRig';
+
+function makeLimb(radiusTop, radiusBottom, len, mat) {
+  const geo = new THREE.CylinderGeometry(radiusTop, radiusBottom, len, 12);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function buildHairMesh(style, colorHex) {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.72, metalness: 0.04 });
+
+  if (style === 'bacon') {
+    const crown = new THREE.Mesh(
+      new THREE.SphereGeometry(0.415, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52),
+      mat
+    );
+    crown.position.set(0, 0.04, -0.02);
+    crown.castShadow = true;
+    group.add(crown);
+    for (let i = 0; i < 6; i++) {
+      const side = (i - 2.5) / 2.5;
+      const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.3, 5, 8), mat);
+      lock.position.set(side * 0.3, 0.32 - Math.abs(side) * 0.05, -0.02 - Math.abs(side) * 0.05);
+      lock.rotation.set(Math.PI * 0.44, side * -0.25, side * -0.22);
+      lock.castShadow = true;
+      group.add(lock);
+    }
+    const backCurve = new THREE.Mesh(new THREE.SphereGeometry(0.38, 14, 10), mat);
+    backCurve.scale.set(1.0, 0.62, 0.52);
+    backCurve.position.set(0, 0.05, -0.21);
+    backCurve.castShadow = true;
+    group.add(backCurve);
+  } else if (style === 'spiky') {
+    for (let i = 0; i < 7; i++) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.32, 6), mat);
+      const a = (i / 7) * Math.PI * 2;
+      cone.position.set(Math.cos(a) * 0.16, 0.38, Math.sin(a) * 0.16 - 0.04);
+      cone.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5);
+      cone.castShadow = true;
+      group.add(cone);
+    }
+    const top = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.36, 6), mat);
+    top.position.set(0, 0.44, 0.02);
+    group.add(top);
+  } else if (style === 'afro') {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.49, 14, 12), mat);
+    puff.position.set(0, 0.22, -0.05);
+    puff.castShadow = true;
+    group.add(puff);
+  } else if (style === 'cap') {
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.42, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      mat
+    );
+    dome.position.set(0, 0.04, 0);
+    dome.castShadow = true;
+    group.add(dome);
+    const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.05, 14, 1, false, -0.9, 1.8), mat);
+    visor.position.set(0, 0.09, 0.23);
+    visor.rotation.x = 0.08;
+    group.add(visor);
+  } else if (style === 'headband') {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.048, 8, 22), mat);
+    band.rotation.x = Math.PI / 2 + 0.12;
+    band.position.set(0, 0.16, 0);
+    group.add(band);
+    const knot = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.25, 0.07), mat);
+    knot.position.set(0.07, 0.11, -0.4);
+    knot.rotation.z = 0.3;
+    group.add(knot);
+  }
+  return group;
+}
+
+export class RagdollPlayer {
+  constructor(options) {
+    const {
+      id,
+      name,
+      team,
+      teamConfig,
+      isHuman = false,
+      isKeeper = false,
+      number = 10,
+      skinColor = '#f2c1a0',
+      hairStyle = 'bald',
+      hairColor = '#3b2416',
+      spawnPos,
+      config,
+    } = options;
+
+    this.id = id;
+    this.name = name;
+    this.team = team;
+    this.teamConfig = teamConfig;
+    this.isHuman = isHuman;
+    this.isKeeper = isKeeper;
+    this.number = number;
+    this.config = config;
+
+    // Physics state
+    this.pos = spawnPos.clone();
+    this.prevPos = spawnPos.clone();
+    this.visualPos = spawnPos.clone();
+    this.homePos = spawnPos.clone();
+    this.vel = new THREE.Vector3();
+    this.yaw = team === 'blue' ? Math.PI / 2 : -Math.PI / 2;
+    this.targetYaw = this.yaw;
+    this.onGround = true;
+
+    // Gameplay state
+    this.stamina = config.player.sprintMax;
+    this.isSprinting = false;
+    this.wasSprinting = false;
+    this.explosiveTimer = 0;
+    this.explosiveCooldown = 0;
+    this.isJockeying = false;
+    this.isShielding = false;
+    this.isAgileDribble = false;
+    this.isGkSpread = false;
+    this.isGkCovering = false;
+    this.isSliding = false;
+    this.slideTimer = 0;
+    this.slideCooldown = 0;
+    this.slideDir = new THREE.Vector3(1, 0, 0);
+
+    this.pokeCooldown = 0;
+    this.pokeAnimTimer = 0;
+
+    this.skillCooldown = 0;
+    this.skillTimer = 0;
+    this.skillDuration = 0.65;
+    this.skillType = null;
+    this.skillReleasedBall = false;
+
+    this.acrobatTimer = 0;
+    this.acrobatDuration = 0.7;
+    this.acrobatType = null; // bicycle | scorpion | header
+    this.isLobbyHero = false;
+
+    this.kickAnimTimer = 0;
+    this.passAnimTimer = 0;
+    this.kickCharge = 0;
+    this.kickIsLob = false;
+    this.kickShotType = 'normal';
+    this.isCharging = false;
+    this.kickCurve = 0;
+    this.kickHeightAdjust = 0.45;
+
+    this.passCallTimer = 0;
+    this.emoteTimer = 0;
+    this.celebType = null; // cel_plop | cel_siu | cel_flip | cel_slide
+    this.celebDuration = 2.4;
+
+    // Keeper dive animation
+    this.pokeAnimTimer = 0;
+    this.acrobatTimer = 0;
+    this.acrobatType = null;
+    this.diveTimer = 0;
+    this.diveDir = 0;
+
+    // Ragdoll knockdown + smooth get-up transition!
+    this.isRagdoll = false;
+    this.ragdollTimer = 0;
+    this.getUpTimer = 0;
+    this.ragdollSpin = new THREE.Vector3();
+    this.ragdollTilt = new THREE.Euler();
+
+    // Secondary spring kinematics & smooth gait blend
+    this.stridePhase = Math.random() * Math.PI * 2;
+    this.animSpeedRatio = 0;
+    this.animSpinY = 0;
+    this.headSpringX = 0;
+    this.headSpringZ = 0;
+    this.headVelX = 0;
+    this.headVelZ = 0;
+    this.torsoTiltX = 0;
+    this.torsoTiltZ = 0;
+    this.prevVel = new THREE.Vector3();
+    this.blinkTimer = 1.6 + Math.random() * 3.0;
+    this.expression = 'normal';
+
+    // AI state
+    this.aiDecisionTimer = Math.random() * 0.25;
+    this.aiRole = isKeeper ? 'keeper' : 'field';
+
+    // Build SLIM, athletic 3D rig (inspired by Ragdoll Soccer silhouettes!)
+    this.root = new THREE.Group();
+    this.root.position.copy(this.pos);
+
+    const primaryCol = isKeeper ? teamConfig.keeperPrimary : teamConfig.primary;
+    const secondaryCol = isKeeper ? teamConfig.keeperSecondary : teamConfig.secondary;
+    const shortsCol = isKeeper ? teamConfig.keeperShorts : teamConfig.shorts;
+
+    const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.62 });
+    const jerseyMat = new THREE.MeshStandardMaterial({ color: primaryCol, roughness: 0.56 });
+    const frontBadgeMat = new THREE.MeshStandardMaterial({
+      map: createJerseyFrontTexture(primaryCol, secondaryCol, teamConfig.accent),
+      roughness: 0.54,
+    });
+    const backBadgeMat = new THREE.MeshStandardMaterial({
+      map: createNumberBadgeTexture(number, primaryCol, teamConfig.accent),
+      roughness: 0.54,
+    });
+    const trimMat = new THREE.MeshStandardMaterial({ color: secondaryCol, roughness: 0.48 });
+    const shortsMat = new THREE.MeshStandardMaterial({ color: shortsCol, roughness: 0.58 });
+    const sockMat = new THREE.MeshStandardMaterial({ color: teamConfig.socks, roughness: 0.64 });
+    const sockTrimMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.58 });
+    const cleatMat = new THREE.MeshStandardMaterial({ color: teamConfig.cleats, roughness: 0.28, metalness: 0.3 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: teamConfig.cleatAccent, roughness: 0.32 });
+
+    // Hip pivot (center of mass for realistic ragdoll flips)
+    this.bodyPivot = new THREE.Group();
+    this.bodyPivot.position.y = 1.44;
+    this.root.add(this.bodyPivot);
+
+    // Slim tapered pelvis/shorts
+    this.pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.215, 0.28, 12), shortsMat);
+    this.pelvis.scale.set(1.18, 1, 0.8);
+    this.pelvis.castShadow = true;
+    this.bodyPivot.add(this.pelvis);
+
+    // Torso pivot (slender V-taper athletic jersey!)
+    this.torsoPivot = new THREE.Group();
+    this.torsoPivot.position.y = 0.14;
+    this.bodyPivot.add(this.torsoPivot);
+
+    const torsoMats = [jerseyMat, jerseyMat, jerseyMat, jerseyMat, frontBadgeMat, backBadgeMat];
+    this.torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.78, 0.26), torsoMats);
+    this.torso.position.y = 0.4;
+    this.torso.castShadow = true;
+    this.torso.receiveShadow = true;
+    this.torsoPivot.add(this.torso);
+
+    // Slightly rounded slim waist cylinder for natural bend
+    const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.165, 0.22, 10), jerseyMat);
+    waist.scale.set(1.15, 1, 0.76);
+    waist.position.y = 0.04;
+    this.torsoPivot.add(waist);
+
+    // Sleek shoulder rounding
+    const shoulders = new THREE.Mesh(new THREE.CapsuleGeometry(0.125, 0.34, 6, 10), jerseyMat);
+    shoulders.rotation.z = Math.PI / 2;
+    shoulders.position.y = 0.73;
+    shoulders.castShadow = true;
+    this.torsoPivot.add(shoulders);
+
+    // Athletic V-neck collar trim
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.155, 0.08, 12), trimMat);
+    collar.position.y = 0.82;
+    this.torsoPivot.add(collar);
+
+    // Slim neck + crisp expressive cartoon head
+    this.headPivot = new THREE.Group();
+    this.headPivot.position.y = 0.86;
+    this.torsoPivot.add(this.headPivot);
+
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.082, 0.19, 10), skinMat);
+    neck.position.y = 0.09;
+    this.headPivot.add(neck);
+
+    this.faceTextures = createFaceTextures(skinColor);
+    const headBase = new THREE.Mesh(new THREE.SphereGeometry(0.4, 22, 18), skinMat);
+    headBase.position.y = 0.48;
+    headBase.scale.set(1.03, 0.99, 0.95);
+    headBase.castShadow = true;
+    this.headPivot.add(headBase);
+
+    const faceGeo = new THREE.SphereGeometry(0.408, 18, 14, -Math.PI * 0.34, Math.PI * 0.68, Math.PI * 0.2, Math.PI * 0.58);
+    this.faceMat = new THREE.MeshStandardMaterial({
+      map: this.faceTextures.normal,
+      roughness: 0.58,
+    });
+    const facePatch = new THREE.Mesh(faceGeo, this.faceMat);
+    facePatch.rotation.y = Math.PI / 2;
+    facePatch.position.y = 0.48;
+    facePatch.scale.set(1.03, 0.99, 0.95);
+    this.headPivot.add(facePatch);
+
+    const hair = buildHairMesh(hairStyle, hairColor);
+    hair.position.y = 0.48;
+    this.headPivot.add(hair);
+
+    // Slender, agile arms
+    const buildArm = (side) => {
+      const shoulder = new THREE.Group();
+      shoulder.position.set(side * 0.295, 0.72, 0);
+
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.072, 0.25, 10), jerseyMat);
+      sleeve.position.y = -0.1;
+      sleeve.castShadow = true;
+      shoulder.add(sleeve);
+
+      const upper = makeLimb(0.058, 0.05, 0.42, skinMat);
+      upper.position.y = -0.28;
+      shoulder.add(upper);
+
+      const elbow = new THREE.Group();
+      elbow.position.y = -0.49;
+      shoulder.add(elbow);
+
+      const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), skinMat);
+      elbow.add(elbowJoint);
+
+      const lower = makeLimb(0.048, 0.04, 0.41, skinMat);
+      lower.position.y = -0.2;
+      elbow.add(lower);
+
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 8), isKeeper ? accentMat : skinMat);
+      hand.scale.set(0.85, 1.05, 0.7);
+      hand.position.y = -0.43;
+      elbow.add(hand);
+
+      this.torsoPivot.add(shoulder);
+      return { shoulder, elbow };
+    };
+
+    this.leftArm = buildArm(-1);
+    this.rightArm = buildArm(1);
+
+    // Long slender athletic legs!
+    const buildLeg = (side) => {
+      const hip = new THREE.Group();
+      hip.position.set(side * 0.135, -0.08, 0);
+
+      const shortLeg = makeLimb(0.105, 0.088, 0.36, shortsMat);
+      shortLeg.position.y = -0.17;
+      hip.add(shortLeg);
+
+      const thigh = makeLimb(0.074, 0.062, 0.44, skinMat);
+      thigh.position.y = -0.42;
+      hip.add(thigh);
+
+      const knee = new THREE.Group();
+      knee.position.y = -0.64;
+      hip.add(knee);
+
+      const kneeJoint = new THREE.Mesh(new THREE.SphereGeometry(0.064, 8, 8), skinMat);
+      knee.add(kneeJoint);
+
+      const sock = makeLimb(0.068, 0.054, 0.62, sockMat);
+      sock.position.y = -0.31;
+      knee.add(sock);
+
+      // White cuff stripe at top of sock
+      const cuff = makeLimb(0.071, 0.069, 0.06, sockTrimMat);
+      cuff.position.y = -0.07;
+      knee.add(cuff);
+
+      // Sleek modern football boot
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.105, 0.36), cleatMat);
+      shoe.position.set(0, -0.65, 0.09);
+      shoe.castShadow = true;
+      knee.add(shoe);
+
+      const toe = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), cleatMat);
+      toe.scale.set(1, 0.68, 1.3);
+      toe.position.set(0, -0.66, 0.25);
+      knee.add(toe);
+
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.152, 0.038, 0.18), accentMat);
+      stripe.position.set(0, -0.64, 0.12);
+      knee.add(stripe);
+
+      this.bodyPivot.add(hip);
+      return { hip, knee };
+    };
+
+    this.leftLeg = buildLeg(-1);
+    this.rightLeg = buildLeg(1);
+
+    // Controlled player indicator ring scaled for larger 4.05m GLB players!
+    const ringGeo = new THREE.RingGeometry(0.95, 1.22, 36);
+    ringGeo.rotateX(-Math.PI / 2);
+    this.ring = new THREE.Mesh(
+      ringGeo,
+      new THREE.MeshBasicMaterial({
+        color: team === 'blue' ? '#38bdf8' : '#fb7185',
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+      })
+    );
+    this.ring.position.y = 0.045;
+    this.ring.visible = isHuman;
+    this.root.add(this.ring);
+
+    // Contact shadow
+    const shadowGeo = new THREE.CircleGeometry(0.95, 22);
+    shadowGeo.rotateX(-Math.PI / 2);
+    this.contactShadow = new THREE.Mesh(
+      shadowGeo,
+      new THREE.MeshBasicMaterial({ color: 0x041206, transparent: true, opacity: 0.34, depthWrite: false })
+    );
+    this.contactShadow.position.y = 0.025;
+    this.root.add(this.contactShadow);
+
+    // Optional GLB rigged model (replaces procedural body once loaded from /models/jugador.glb!)
+    this.glbRig = null;
+    this.glbPivot = new THREE.Group();
+    this.glbPivot.visible = false;
+    this.root.add(this.glbPivot);
+  }
+
+  attachGlbModel(glbData) {
+    if (this.glbRig || !glbData) return;
+    const inst = createJugadorInstance(glbData, this.team, this.isKeeper);
+    // CRITICAL: XYZ order lets Rz drop arms down from T-pose FIRST,
+    // and THEN Rx swings the dropped arm cleanly FORWARD/BACKWARD like a real runner!
+    inst.bones.leftUpperArm.rotation.order = 'XYZ';
+    inst.bones.rightUpperArm.rotation.order = 'XYZ';
+    inst.bones.leftForearm.rotation.order = 'XYZ';
+    inst.bones.rightForearm.rotation.order = 'XYZ';
+    inst.bones.hips.rotation.order = 'YXZ';
+    this.glbRig = inst;
+    if (this.pendingAccessories) applyHeadAccessories(inst, this.pendingAccessories);
+    this.glbPivot.add(inst.mesh);
+    this.glbPivot.visible = true;
+    this.bodyPivot.visible = false;
+  }
+
+  setAccessories(equipped) {
+    this.pendingAccessories = equipped;
+    if (this.glbRig) applyHeadAccessories(this.glbRig, equipped);
+  }
+
+  setControlled(active) {
+    this.isHuman = active;
+    this.ring.visible = active;
+  }
+
+  getForwardVector(out = new THREE.Vector3()) {
+    return out.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).normalize();
+  }
+
+  getHeadWorldPos(out = new THREE.Vector3()) {
+    if (this.glbRig) {
+      this.glbRig.bones.head.getWorldPosition(out);
+      out.y += 1.38;
+      return out;
+    }
+    this.headPivot.getWorldPosition(out);
+    out.y += 1.0;
+    return out;
+  }
+
+  setExpression(expr) {
+    if (this.expression === expr) return;
+    this.expression = expr;
+    this.faceMat.map = this.faceTextures[expr] || this.faceTextures.normal;
+    this.faceMat.needsUpdate = true;
+  }
+
+  triggerCelebration(type = 'cel_siu', duration = 2.5) {
+    this.celebType = type || 'cel_siu';
+    this.celebDuration = duration;
+    this.emoteTimer = duration;
+    this.setExpression('happy');
+  }
+
+  triggerAcrobat(type = 'bicycle', duration = 0.72) {
+    this.acrobatType = type;
+    this.acrobatDuration = duration;
+    this.acrobatTimer = duration;
+    this.setExpression('determined');
+  }
+
+  triggerDive(dirSign) {
+    this.diveTimer = 0.58;
+    this.diveDir = dirSign;
+    this.setExpression('determined');
+  }
+
+  triggerRagdoll(impulseVec, duration = null) {
+    if (this.isRagdoll && this.ragdollTimer > 0.32) {
+      this.vel.addScaledVector(impulseVec, 0.55);
+      this.ragdollSpin.add(new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 14));
+      return;
+    }
+    this.isRagdoll = true;
+    this.getUpTimer = 0;
+    this.isCharging = false;
+    this.isSliding = false;
+    this.kickCharge = 0;
+    this.ragdollTimer = duration ?? this.config.player.ragdollDuration;
+    this.vel.add(impulseVec);
+    this.vel.y = Math.max(this.vel.y, 4.8 + Math.random() * 2.8);
+    this.onGround = false;
+
+    const sideAxis = new THREE.Vector3(impulseVec.z, 0, -impulseVec.x).normalize();
+    this.ragdollSpin.set(
+      (sideAxis.x || 1) * (8.5 + Math.random() * 6.5),
+      (Math.random() - 0.5) * 10,
+      (sideAxis.z || 0.5) * (8.5 + Math.random() * 6.5)
+    );
+    this.ragdollTilt.set((Math.random() - 0.5) * 0.5, 0, (Math.random() - 0.5) * 0.5);
+    this.setExpression('ko');
+  }
+
+  reset(spawnPos) {
+    this.pos.copy(spawnPos);
+    this.prevPos.copy(spawnPos);
+    this.visualPos.copy(spawnPos);
+    this.homePos.copy(spawnPos);
+    this.vel.set(0, 0, 0);
+    this.yaw = this.team === 'blue' ? Math.PI / 2 : -Math.PI / 2;
+    this.targetYaw = this.yaw;
+    this.isRagdoll = false;
+    this.ragdollTimer = 0;
+    this.getUpTimer = 0;
+    this.isSliding = false;
+    this.slideTimer = 0;
+    this.pokeAnimTimer = 0;
+    this.acrobatTimer = 0;
+    this.acrobatType = null;
+    this.diveTimer = 0;
+    this.isCharging = false;
+    this.isJockeying = false;
+    this.isShielding = false;
+    this.isAgileDribble = false;
+    this.animSpeedRatio = 0;
+    this.animSpinY = 0;
+    this.kickCharge = 0;
+    this.kickAnimTimer = 0;
+    this.passAnimTimer = 0;
+    this.passCallTimer = 0;
+    this.emoteTimer = 0;
+    this.celebType = null; // cel_plop | cel_siu | cel_flip | cel_slide
+    this.celebDuration = 2.4;
+    this.stamina = this.config.player.sprintMax;
+    this.bodyPivot.position.set(0, 1.44, 0);
+    this.bodyPivot.rotation.set(0, 0, 0);
+    this.setExpression('normal');
+  }
+
+  updateVisuals(dt, time) {
+    const vx = this.visualPos ? this.visualPos.x : this.pos.x;
+    const vy = this.visualPos ? this.visualPos.y : this.pos.y;
+    const vz = this.visualPos ? this.visualPos.z : this.pos.z;
+    this.root.position.set(vx, 0, vz);
+    this.root.rotation.y = this.yaw;
+
+    const heightScale = Math.max(0.42, 1 - vy * 0.14);
+    this.contactShadow.scale.set(heightScale, 1, heightScale);
+    this.contactShadow.material.opacity = Math.max(0.08, 0.34 - vy * 0.06);
+
+    if (this.ring.visible) {
+      const pulse = 1 + Math.sin(time * 5.0) * 0.05;
+      this.ring.scale.set(pulse, 1, pulse);
+    }
+
+    if (this.pokeAnimTimer > 0) this.pokeAnimTimer = Math.max(0, this.pokeAnimTimer - dt);
+    if (this.kickAnimTimer > 0) this.kickAnimTimer = Math.max(0, this.kickAnimTimer - dt);
+    if (this.passAnimTimer > 0) this.passAnimTimer = Math.max(0, this.passAnimTimer - dt);
+    if (this.skillTimer > 0) this.skillTimer = Math.max(0, this.skillTimer - dt);
+    if (this.acrobatTimer > 0) this.acrobatTimer = Math.max(0, this.acrobatTimer - dt);
+    if (this.emoteTimer > 0) this.emoteTimer = Math.max(0, this.emoteTimer - dt);
+    if (this.diveTimer > 0) this.diveTimer = Math.max(0, this.diveTimer - dt);
+
+    // Expressive face states
+    if (this.isRagdoll) {
+      this.setExpression('ko');
+    } else if (this.emoteTimer > 0) {
+      this.setExpression('happy');
+    } else if (this.isCharging || this.isSliding || this.kickAnimTimer > 0.08 || this.diveTimer > 0) {
+      this.setExpression('determined');
+    } else {
+      this.blinkTimer -= dt;
+      if (this.blinkTimer <= 0) {
+        this.setExpression('blink');
+        if (this.blinkTimer <= -0.13) {
+          this.setExpression('normal');
+          this.blinkTimer = 2.2 + Math.random() * 3.2;
+        }
+      } else if (this.expression !== 'normal' && this.expression !== 'blink') {
+        this.setExpression('normal');
+      }
+    }
+
+    // Secondary inertia for head & torso lean
+    const accX = (this.vel.x - this.prevVel.x) / Math.max(0.008, dt);
+    const accZ = (this.vel.z - this.prevVel.z) / Math.max(0.008, dt);
+    this.prevVel.copy(this.vel);
+
+    const sinY = Math.sin(this.yaw);
+    const cosY = Math.cos(this.yaw);
+    const localAccFwd = accX * sinY + accZ * cosY;
+    const localAccSide = accX * cosY - accZ * sinY;
+
+    const springK = 62;
+    const springD = 8.4;
+    this.headVelX += (-springK * this.headSpringX - springD * this.headVelX - localAccFwd * 0.009) * dt;
+    this.headVelZ += (-springK * this.headSpringZ - springD * this.headVelZ + localAccSide * 0.009) * dt;
+    this.headSpringX = THREE.MathUtils.clamp(this.headSpringX + this.headVelX * dt, -0.28, 0.28);
+    this.headSpringZ = THREE.MathUtils.clamp(this.headSpringZ + this.headVelZ * dt, -0.26, 0.26);
+
+    // Use GLB SkinnedMesh animations if loaded!
+    if (this.glbRig) {
+      this.updateGlbAnimations(dt, time, localAccSide);
+      return;
+    }
+
+    // 1. FULL LIMP RAGDOLL
+    if (this.isRagdoll) {
+      this.ragdollTimer -= dt;
+      this.ragdollTilt.x += this.ragdollSpin.x * dt;
+      this.ragdollTilt.y += this.ragdollSpin.y * dt;
+      this.ragdollTilt.z += this.ragdollSpin.z * dt;
+      this.ragdollSpin.multiplyScalar(Math.pow(0.28, dt));
+
+      const targetH = this.pos.y > 0.22 ? 1.05 + this.pos.y : 0.45;
+      this.bodyPivot.position.y = THREE.MathUtils.lerp(this.bodyPivot.position.y, targetH, dt * 14);
+      this.bodyPivot.rotation.set(this.ragdollTilt.x, this.ragdollTilt.y, this.ragdollTilt.z);
+
+      const flail = Math.sin(time * 22 + this.id.length);
+      this.torsoPivot.rotation.set(flail * 0.24, 0, Math.cos(time * 18) * 0.24);
+      this.headPivot.rotation.set(flail * 0.3, Math.sin(time * 14) * 0.22, Math.cos(time * 22) * 0.28);
+      this.leftArm.shoulder.rotation.set(-2.1 + flail * 0.85, 0, -0.75 - Math.abs(flail) * 0.45);
+      this.rightArm.shoulder.rotation.set(-1.85 - flail * 0.85, 0, 0.75 + Math.abs(flail) * 0.45);
+      this.leftArm.elbow.rotation.x = -0.45 - Math.abs(flail) * 0.55;
+      this.rightArm.elbow.rotation.x = -0.45 - Math.abs(Math.cos(time * 18)) * 0.55;
+      this.leftLeg.hip.rotation.set(flail * 0.8, 0, -0.22);
+      this.rightLeg.hip.rotation.set(-flail * 0.8, 0, 0.22);
+      this.leftLeg.knee.rotation.x = 0.5 + Math.abs(flail) * 0.65;
+      this.rightLeg.knee.rotation.x = 0.5 + Math.abs(Math.cos(time * 17)) * 0.65;
+
+      if (this.ragdollTimer <= 0) {
+        this.isRagdoll = false;
+        this.getUpTimer = this.config.player.getUpDuration || 0.42;
+        this.setExpression('normal');
+      }
+      return;
+    }
+
+    // 2. SMOOTH GET-UP RECOVERY
+    if (this.getUpTimer > 0) {
+      this.getUpTimer = Math.max(0, this.getUpTimer - dt);
+      const t = 1 - this.getUpTimer / (this.config.player.getUpDuration || 0.42);
+      const ease = t * t * (3 - 2 * t);
+      this.bodyPivot.position.y = THREE.MathUtils.lerp(0.62, 1.44, ease);
+      this.bodyPivot.rotation.set(
+        THREE.MathUtils.lerp(this.bodyPivot.rotation.x, 0, dt * 12),
+        THREE.MathUtils.lerp(this.bodyPivot.rotation.y, 0, dt * 12),
+        THREE.MathUtils.lerp(this.bodyPivot.rotation.z, 0, dt * 12)
+      );
+      this.torsoPivot.rotation.set(THREE.MathUtils.lerp(0.85, 0, ease), 0, 0);
+      this.leftLeg.hip.rotation.set(THREE.MathUtils.lerp(-0.9, 0, ease), 0, 0);
+      this.rightLeg.hip.rotation.set(THREE.MathUtils.lerp(-0.6, 0, ease), 0, 0);
+      this.leftLeg.knee.rotation.x = THREE.MathUtils.lerp(1.4, 0.1, ease);
+      this.rightLeg.knee.rotation.x = THREE.MathUtils.lerp(1.1, 0.1, ease);
+      return;
+    }
+
+    // 3. GOALKEEPER DIVE
+    if (this.diveTimer > 0) {
+      const d = Math.sin((this.diveTimer / 0.58) * Math.PI);
+      this.bodyPivot.position.y = THREE.MathUtils.lerp(this.bodyPivot.position.y, 0.92 + d * 0.45, dt * 14);
+      this.bodyPivot.rotation.z = THREE.MathUtils.lerp(this.bodyPivot.rotation.z, this.diveDir * 1.38 * d, dt * 14);
+      this.leftArm.shoulder.rotation.set(-2.6, 0, -0.35);
+      this.rightArm.shoulder.rotation.set(-2.6, 0, 0.35);
+      this.leftArm.elbow.rotation.x = -0.25;
+      this.rightArm.elbow.rotation.x = -0.25;
+      this.leftLeg.hip.rotation.set(0.25, 0, -0.15);
+      this.rightLeg.hip.rotation.set(-0.25, 0, 0.15);
+      return;
+    }
+
+    // 3b. FC 27 GOALKEEPER 1V1 SPREAD / CROUCH ("ACHICAR")
+    if (this.isGkSpread) {
+      this.bodyPivot.position.y = THREE.MathUtils.lerp(this.bodyPivot.position.y, 1.05, dt * 16);
+      this.bodyPivot.rotation.set(0.14, 0, 0);
+      this.torsoPivot.rotation.set(0.24, 0, 0);
+      this.headPivot.rotation.set(-0.2, 0, 0);
+      this.leftArm.shoulder.rotation.set(-0.45, 0, -0.92);
+      this.rightArm.shoulder.rotation.set(-0.45, 0, 0.92);
+      this.leftLeg.hip.rotation.set(-0.55, 0, -0.42);
+      this.rightLeg.hip.rotation.set(-0.55, 0, 0.42);
+      this.leftLeg.knee.rotation.x = 1.05;
+      this.rightLeg.knee.rotation.x = 1.05;
+      return;
+    }
+
+    // 4. ATHLETIC SLIDE TACKLE
+    if (this.isSliding) {
+      this.bodyPivot.position.y = THREE.MathUtils.lerp(this.bodyPivot.position.y, 0.5, dt * 16);
+      this.bodyPivot.rotation.x = THREE.MathUtils.lerp(this.bodyPivot.rotation.x, -1.26, dt * 16);
+      this.bodyPivot.rotation.z = THREE.MathUtils.lerp(this.bodyPivot.rotation.z, 0.24, dt * 14);
+      this.bodyPivot.rotation.y = THREE.MathUtils.lerp(this.bodyPivot.rotation.y, 0, dt * 12);
+      this.torsoPivot.rotation.set(0.32, 0, 0);
+      this.headPivot.rotation.set(0.62, 0, 0);
+      this.rightLeg.hip.rotation.set(-0.36, 0, 0.05);
+      this.rightLeg.knee.rotation.x = 0.06;
+      this.leftLeg.hip.rotation.set(0.45, 0, -0.25);
+      this.leftLeg.knee.rotation.x = 1.5;
+      this.leftArm.shoulder.rotation.set(0.75, 0, -0.82);
+      this.rightArm.shoulder.rotation.set(-0.55, 0, 0.96);
+      this.leftArm.elbow.rotation.x = -0.7;
+      this.rightArm.elbow.rotation.x = -0.8;
+      return;
+    }
+
+    // 5. ATHLETIC RUN / IDLE / PASS / SHOOT / SKILL ANIMATIONS
+    const horizSpeed = Math.hypot(this.vel.x, this.vel.z);
+    const speedRatio = Math.min(1.25, horizSpeed / this.config.player.sprintSpeed);
+
+    if (horizSpeed > 0.5 && this.onGround) {
+      this.stridePhase += dt * (5.6 + speedRatio * 10.6);
+    } else if (this.onGround) {
+      this.stridePhase += dt * 2.1;
+    }
+
+    const s = Math.sin(this.stridePhase);
+    const c = Math.cos(this.stridePhase);
+
+    // Subtle stride bounce (athletic running cadence!)
+    const bob = this.onGround && horizSpeed > 0.5 ? Math.abs(c) * 0.125 * speedRatio : Math.sin(time * 2.6) * 0.024;
+    this.bodyPivot.position.y = THREE.MathUtils.lerp(this.bodyPivot.position.y, 1.44 + this.pos.y + bob, dt * 18);
+
+    // Forward sprint lean + curve banking!
+    const leanFwd = this.onGround ? speedRatio * 0.29 : 0.12;
+    this.torsoTiltX = THREE.MathUtils.lerp(this.torsoTiltX, leanFwd, dt * 12);
+    this.torsoTiltZ = THREE.MathUtils.lerp(this.torsoTiltZ, THREE.MathUtils.clamp(-localAccSide * 0.0085, -0.24, 0.24), dt * 9);
+
+    // Roulette 360 spin
+    const spinY = this.skillTimer > 0 && this.skillType === 'roulette'
+      ? ((0.55 - this.skillTimer) / 0.55) * Math.PI * 2
+      : 0;
+
+    // Slight torso twist on shot follow-through!
+    let shotTwist = 0;
+    if (this.isCharging) shotTwist = -0.32 * this.kickCharge;
+    else if (this.kickAnimTimer > 0) shotTwist = 0.44 * Math.sin((this.kickAnimTimer / 0.32) * Math.PI);
+
+    this.bodyPivot.rotation.set(
+      THREE.MathUtils.lerp(this.bodyPivot.rotation.x, 0, dt * 12),
+      spinY,
+      THREE.MathUtils.lerp(this.bodyPivot.rotation.z, this.torsoTiltZ * 0.45, dt * 10)
+    );
+
+    this.torsoPivot.rotation.set(
+      this.torsoTiltX + (this.isCharging ? -0.14 * this.kickCharge : this.kickAnimTimer > 0 ? 0.18 : 0),
+      s * 0.17 * speedRatio + shotTwist,
+      this.torsoTiltZ * 0.65
+    );
+
+    this.headPivot.rotation.set(
+      this.headSpringX * 0.85 - this.torsoTiltX * 0.52,
+      -s * 0.1 * speedRatio - shotTwist * 0.6,
+      this.headSpringZ * 0.85
+    );
+
+    // Realistic leg biomechanics (drive forward, crisp knee flexion on recovery)
+    let lLegX = s * 0.94 * speedRatio;
+    let rLegX = -s * 0.94 * speedRatio;
+    let lKneeX = Math.max(0.06, -c * 0.95) * speedRatio + 0.06;
+    let rKneeX = Math.max(0.06, c * 0.95) * speedRatio + 0.06;
+
+    // Stepover foot weave
+    let lHipZ = -0.02;
+    let rHipZ = 0.02;
+    if (this.skillTimer > 0 && this.skillType === 'stepover') {
+      lHipZ = -Math.abs(Math.sin(time * 24)) * 0.28;
+      rHipZ = Math.abs(Math.cos(time * 24)) * 0.28;
+    }
+
+    if (this.isCharging) {
+      // Plant left foot, pull right leg far back!
+      rLegX = 0.68 + this.kickCharge * 0.98;
+      rKneeX = 0.72 + this.kickCharge * 0.62;
+      lLegX = -0.34;
+      lKneeX = 0.26;
+    } else if (this.kickAnimTimer > 0) {
+      // Whip right leg through cleanly!
+      const k = this.kickAnimTimer / 0.32;
+      rLegX = -1.48 * Math.sin(k * Math.PI);
+      rKneeX = 0.14;
+      lLegX = 0.28;
+      lKneeX = 0.32;
+    } else if (this.passAnimTimer > 0) {
+      // Smooth inside-foot pass!
+      const k = this.passAnimTimer / 0.24;
+      rLegX = -0.92 * Math.sin(k * Math.PI);
+      rKneeX = 0.22;
+      rHipZ = 0.32 * Math.sin(k * Math.PI);
+    } else if (this.pokeAnimTimer > 0) {
+      rLegX = -1.08;
+      rKneeX = 0.08;
+    } else if (!this.onGround) {
+      lLegX = -0.4;
+      lKneeX = 0.82;
+      rLegX = 0.32;
+      rKneeX = 0.92;
+    } else if (horizSpeed < 0.5 && this.isKeeper) {
+      // Athletic goalkeeper ready crouch
+      lLegX = -0.22;
+      rLegX = -0.22;
+      lKneeX = 0.42;
+      rKneeX = 0.42;
+      lHipZ = -0.14;
+      rHipZ = 0.14;
+    }
+
+    this.leftLeg.hip.rotation.x = THREE.MathUtils.lerp(this.leftLeg.hip.rotation.x, lLegX, dt * 18);
+    this.rightLeg.hip.rotation.x = THREE.MathUtils.lerp(this.rightLeg.hip.rotation.x, rLegX, dt * 18);
+    this.leftLeg.hip.rotation.z = THREE.MathUtils.lerp(this.leftLeg.hip.rotation.z, lHipZ, dt * 16);
+    this.rightLeg.hip.rotation.z = THREE.MathUtils.lerp(this.rightLeg.hip.rotation.z, rHipZ, dt * 16);
+    this.leftLeg.knee.rotation.x = THREE.MathUtils.lerp(this.leftLeg.knee.rotation.x, lKneeX, dt * 18);
+    this.rightLeg.knee.rotation.x = THREE.MathUtils.lerp(this.rightLeg.knee.rotation.x, rKneeX, dt * 18);
+
+    // Athletic bent-arm running motion!
+    let lArmX = -s * 0.92 * speedRatio - 0.1;
+    let rArmX = s * 0.92 * speedRatio - 0.1;
+    let lArmZ = -0.16 - speedRatio * 0.18;
+    let rArmZ = 0.16 + speedRatio * 0.18;
+    let lElbowX = -0.42 - speedRatio * 0.82;
+    let rElbowX = -0.42 - speedRatio * 0.82;
+
+    if (this.emoteTimer > 0) {
+      lArmX = -2.65 + Math.sin(time * 16) * 0.32;
+      rArmX = -2.65 - Math.sin(time * 16) * 0.32;
+      lArmZ = -0.4;
+      rArmZ = 0.4;
+      lElbowX = -0.3;
+      rElbowX = -0.3;
+    } else if (this.isCharging || this.kickAnimTimer > 0) {
+      lArmX = -0.78;
+      rArmX = 0.42;
+      lArmZ = -0.82;
+      rArmZ = 0.68;
+      lElbowX = -0.58;
+      rElbowX = -0.52;
+    } else if (this.isKeeper) {
+      lArmZ = -0.6;
+      rArmZ = 0.6;
+      lArmX = -0.55;
+      rArmX = -0.55;
+      lElbowX = -0.9;
+      rElbowX = -0.9;
+    } else if (this.passCallTimer > 0) {
+      rArmX = -2.68;
+      rArmZ = 0.22;
+      rElbowX = -0.22;
+    }
+
+    this.leftArm.shoulder.rotation.set(
+      THREE.MathUtils.lerp(this.leftArm.shoulder.rotation.x, lArmX, dt * 15),
+      0,
+      THREE.MathUtils.lerp(this.leftArm.shoulder.rotation.z, lArmZ, dt * 15)
+    );
+    this.rightArm.shoulder.rotation.set(
+      THREE.MathUtils.lerp(this.rightArm.shoulder.rotation.x, rArmX, dt * 15),
+      0,
+      THREE.MathUtils.lerp(this.rightArm.shoulder.rotation.z, rArmZ, dt * 15)
+    );
+    this.leftArm.elbow.rotation.x = THREE.MathUtils.lerp(this.leftArm.elbow.rotation.x, lElbowX, dt * 14);
+    this.rightArm.elbow.rotation.x = THREE.MathUtils.lerp(this.rightArm.elbow.rotation.x, rElbowX, dt * 14);
+  }
+
+  updateGlbAnimations(dt, time, localAccSide) {
+    const { bones, metrics } = this.glbRig;
+    const lerp = THREE.MathUtils.lerp;
+    const expLerp = (a, b, rate) => lerp(a, b, 1 - Math.exp(-rate * dt));
+    const hipBaseY = metrics.waistY;
+    const vy = this.visualPos ? this.visualPos.y : this.pos.y;
+
+    // 0. HERO LOBBY POSE (foot resting on top of the ball — matching EA FC menu!)
+    if (this.isLobbyHero) {
+      const breathe = Math.sin(time * 2.1) * 0.025;
+      this.glbPivot.position.y = 0;
+      bones.hips.position.y = hipBaseY + breathe * 0.6;
+      bones.hips.rotation.set(-0.04, 0.08, -0.04);
+      bones.spine.rotation.set(0.03 + breathe, -0.06, 0.03);
+      bones.head.rotation.set(-0.05 + breathe * 0.6, Math.sin(time * 0.6) * 0.12, -0.02);
+      // Left leg firmly planted
+      bones.leftThigh.rotation.set(0.04, 0, -0.08);
+      bones.leftShin.rotation.x = 0.05;
+      // Right leg lifted confidently onto the soccer ball!
+      bones.rightThigh.rotation.set(-0.92, 0, 0.14);
+      bones.rightShin.rotation.x = 1.02;
+      // Relaxed confident arms slightly out
+      bones.leftUpperArm.rotation.set(0.05, 0, -1.24 + breathe);
+      bones.rightUpperArm.rotation.set(-0.1, 0, 1.18 - breathe);
+      bones.leftForearm.rotation.y = -0.22;
+      bones.rightForearm.rotation.y = 0.34;
+      return;
+    }
+
+    // 0b. ACROBATIC FINISHES: CHILENA (BICYCLE) / ESCORPIÓN / CABEZAZO!
+    if (this.acrobatTimer > 0) {
+      const p = Math.min(1, 1 - this.acrobatTimer / (this.acrobatDuration || 0.72));
+      const arc = Math.sin(p * Math.PI);
+      if (this.acrobatType === 'bicycle') {
+        // Dramatic inverted overhead bicycle flip!
+        const flip = -2.35 * arc;
+        const strike = p > 0.3 && p < 0.72 ? Math.sin(((p - 0.3) / 0.42) * Math.PI) : 0;
+        this.glbPivot.position.y = this.pos.y + 0.95 * arc;
+        bones.hips.position.y = hipBaseY + 0.35 * arc;
+        bones.hips.rotation.set(flip, Math.sin(p * Math.PI) * 0.35, 0.28 * arc);
+        bones.spine.rotation.set(-0.32 * arc, 0.25 * strike, 0);
+        bones.head.rotation.set(0.45 * arc, 0, 0);
+        bones.rightThigh.rotation.set(-1.95 * strike - 0.4 * arc, 0, 0.22);
+        bones.rightShin.rotation.x = 0.18 + 0.4 * (1 - strike);
+        bones.leftThigh.rotation.set(-0.95 * arc + 0.45 * strike, 0, -0.24);
+        bones.leftShin.rotation.x = 1.25 * arc;
+        bones.leftUpperArm.rotation.set(-0.35, 0, -0.45);
+        bones.rightUpperArm.rotation.set(0.45, 0, 0.55);
+        bones.leftForearm.rotation.y = -0.35;
+        bones.rightForearm.rotation.y = 0.35;
+        return;
+      }
+      if (this.acrobatType === 'scorpion') {
+        // Horizontal face-down scorpion dive with heels whipped over head!
+        const whip = Math.sin(p * Math.PI);
+        this.glbPivot.position.y = this.pos.y + 0.88 * whip;
+        bones.hips.position.y = hipBaseY + 0.18 * whip;
+        bones.hips.rotation.set(1.52 * whip, 0, 0.12 * Math.sin(p * Math.PI * 2));
+        bones.spine.rotation.set(-0.72 * whip, 0, 0);
+        bones.head.rotation.set(-0.45 * whip, 0, 0);
+        bones.leftThigh.rotation.set(1.22 * whip, 0, -0.18);
+        bones.rightThigh.rotation.set(1.42 * whip, 0, 0.18);
+        bones.leftShin.rotation.x = 1.72 * whip;
+        bones.rightShin.rotation.x = 1.85 * whip;
+        bones.leftUpperArm.rotation.set(-1.1 * whip, 0, -0.7);
+        bones.rightUpperArm.rotation.set(-1.1 * whip, 0, 0.7);
+        bones.leftForearm.rotation.y = -0.4;
+        bones.rightForearm.rotation.y = 0.4;
+        return;
+      }
+      if (this.acrobatType === 'header') {
+        // Explosive suspended power header!
+        const snap = p < 0.38 ? -p / 0.38 : Math.min(1, (p - 0.38) / 0.25) * 1.45 - 0.35;
+        this.glbPivot.position.y = this.pos.y + 0.55 * arc;
+        bones.hips.position.y = hipBaseY + 0.12 * arc;
+        bones.hips.rotation.set(0.32 * snap, 0, 0);
+        bones.spine.rotation.set(0.58 * snap, 0, 0);
+        bones.head.rotation.set(0.56 * snap, 0, 0);
+        bones.leftThigh.rotation.set(-0.55 * arc, 0, -0.14);
+        bones.rightThigh.rotation.set(0.45 * arc, 0, 0.14);
+        bones.leftShin.rotation.x = 1.05 * arc;
+        bones.rightShin.rotation.x = 1.15 * arc;
+        bones.leftUpperArm.rotation.set(0.25, 0, -0.58);
+        bones.rightUpperArm.rotation.set(0.25, 0, 0.58);
+        bones.leftForearm.rotation.y = -0.6;
+        bones.rightForearm.rotation.y = 0.6;
+        return;
+      }
+    }
+
+    // 0c. CHOREOGRAPHED FIFA GOAL CELEBRATIONS (cel_siu | cel_flip | cel_slide | cel_plop)!
+    if (this.emoteTimer > 0 && this.celebType) {
+      const p = Math.min(1, 1 - this.emoteTimer / (this.celebDuration || 3.4));
+      if (this.celebType === 'cel_siu') {
+        // Iconic FIFA SIUUU: energetic run-up -> huge airborne 180° whip spin -> explosive wide chest-out roar stomp!
+        if (p < 0.28) {
+          const s = Math.sin((p / 0.28) * Math.PI * 3.5);
+          this.glbPivot.position.y = vy + Math.abs(s) * 0.18;
+          bones.hips.position.y = hipBaseY;
+          bones.hips.rotation.set(0.08, 0, Math.sin(p * 18) * 0.08);
+          bones.spine.rotation.set(0.24, s * 0.15, 0);
+          bones.head.rotation.set(-0.15, 0, 0);
+          bones.leftThigh.rotation.set(-s * 0.85, 0, 0);
+          bones.rightThigh.rotation.set(s * 0.85, 0, 0);
+          bones.leftShin.rotation.x = Math.max(0.08, s * 0.9);
+          bones.rightShin.rotation.x = Math.max(0.08, -s * 0.9);
+          bones.leftUpperArm.rotation.set(-0.7 + s * 0.6, 0, -0.95);
+          bones.rightUpperArm.rotation.set(-0.7 - s * 0.6, 0, 0.95);
+          bones.leftForearm.rotation.y = -0.8;
+          bones.rightForearm.rotation.y = 0.8;
+        } else if (p < 0.5) {
+          const q = (p - 0.28) / 0.22;
+          const hop = Math.sin(q * Math.PI);
+          this.glbPivot.position.y = vy + hop * 2.05;
+          bones.hips.position.y = hipBaseY;
+          bones.hips.rotation.set(-0.16 * hop, q * Math.PI, 0);
+          bones.spine.rotation.set(-0.14, 0, 0);
+          bones.leftUpperArm.rotation.set(-0.55, 0, -0.35);
+          bones.rightUpperArm.rotation.set(-0.55, 0, 0.35);
+          bones.leftForearm.rotation.y = -0.95;
+          bones.rightForearm.rotation.y = 0.95;
+          bones.leftThigh.rotation.set(-0.62 * hop, 0, -0.18);
+          bones.rightThigh.rotation.set(-0.62 * hop, 0, 0.18);
+          bones.leftShin.rotation.x = 0.95 * hop;
+          bones.rightShin.rotation.x = 0.95 * hop;
+        } else {
+          const k = Math.min(1, (p - 0.5) / 0.16);
+          const breath = Math.sin((p - 0.5) * 14) * 0.04;
+          this.glbPivot.position.y = vy;
+          bones.hips.position.y = lerp(hipBaseY, hipBaseY - 0.38, k);
+          bones.hips.rotation.set(0.16 * k, Math.PI, 0);
+          bones.spine.rotation.set(-0.32 * k + breath, 0, 0);
+          bones.head.rotation.set(-0.34 * k, Math.sin(time * 4) * 0.08, 0);
+          bones.leftThigh.rotation.set(-0.24, 0, -0.58 * k);
+          bones.rightThigh.rotation.set(-0.24, 0, 0.58 * k);
+          bones.leftShin.rotation.x = 0.44 * k;
+          bones.rightShin.rotation.x = 0.44 * k;
+          bones.leftUpperArm.rotation.set(0.78 * k, 0, -0.38 + breath);
+          bones.rightUpperArm.rotation.set(0.78 * k, 0, 0.38 - breath);
+          bones.leftForearm.rotation.y = -0.12;
+          bones.rightForearm.rotation.y = 0.12;
+        }
+        return;
+      }
+      if (this.celebType === 'cel_flip') {
+        // Explosive FIFA Sprint-to-Backflip + Superhero Stand Roar!
+        if (p < 0.2) {
+          const s = Math.sin((p / 0.2) * Math.PI * 2);
+          this.glbPivot.position.y = vy;
+          bones.hips.position.y = hipBaseY - 0.25 * (p / 0.2);
+          bones.spine.rotation.set(0.32, 0, 0);
+          bones.leftUpperArm.rotation.set(0.6, 0, -1.1);
+          bones.rightUpperArm.rotation.set(0.6, 0, 1.1);
+          bones.leftThigh.rotation.set(-0.5, 0, 0);
+          bones.rightThigh.rotation.set(-0.5 + s * 0.15, 0, 0);
+          bones.leftShin.rotation.x = 0.85;
+          bones.rightShin.rotation.x = 0.85;
+        } else if (p < 0.62) {
+          const q = (p - 0.2) / 0.42;
+          const arc = Math.sin(q * Math.PI);
+          this.glbPivot.position.y = vy + arc * 3.1;
+          bones.hips.position.y = hipBaseY;
+          bones.hips.rotation.set(-q * Math.PI * 2, 0, 0);
+          bones.spine.rotation.set(0.58 * arc, 0, 0);
+          bones.leftThigh.rotation.set(-1.55 * arc, 0, -0.18);
+          bones.rightThigh.rotation.set(-1.55 * arc, 0, 0.18);
+          bones.leftShin.rotation.x = 1.85 * arc;
+          bones.rightShin.rotation.x = 1.85 * arc;
+          bones.leftUpperArm.rotation.set(-0.6, 0, -0.75);
+          bones.rightUpperArm.rotation.set(-0.6, 0, 0.75);
+        } else {
+          const q = Math.min(1, (p - 0.62) / 0.2);
+          const pump = Math.sin((p - 0.62) * 16) * 0.12;
+          this.glbPivot.position.y = vy;
+          bones.hips.position.y = hipBaseY - 0.12 * (1 - q);
+          bones.hips.rotation.set(0, 0, 0);
+          bones.spine.rotation.set(-0.22 * q, 0, 0);
+          bones.head.rotation.set(-0.24 * q, 0, 0);
+          bones.leftUpperArm.rotation.set(-0.35, 0, 0.85 * q + pump);
+          bones.rightUpperArm.rotation.set(-0.35, 0, -0.85 * q - pump);
+          bones.leftThigh.rotation.set(-0.08, 0, -0.2);
+          bones.rightThigh.rotation.set(-0.08, 0, 0.2);
+          bones.leftShin.rotation.x = 0.14;
+          bones.rightShin.rotation.x = 0.14;
+        }
+        return;
+      }
+      if (this.celebType === 'cel_slide') {
+        // Long FIFA Turf Knee Slide leaning way back, dual-arm airplane / pumping right fist!
+        if (p < 0.76) {
+          const pump = Math.sin(time * 14) * 0.34;
+          this.glbPivot.position.y = lerp(this.glbPivot.position.y, 0, dt * 16);
+          bones.hips.position.y = lerp(bones.hips.position.y, 0.82, dt * 14);
+          bones.hips.rotation.set(lerp(bones.hips.rotation.x, -0.32, dt * 12), Math.sin(p * 4) * 0.12, 0);
+          bones.spine.rotation.set(-0.38, pump * 0.38, 0);
+          bones.head.rotation.set(-0.25, Math.sin(time * 5) * 0.16, 0);
+          bones.leftThigh.rotation.set(0.36, 0, -0.28);
+          bones.rightThigh.rotation.set(0.36, 0, 0.28);
+          bones.leftShin.rotation.x = 2.05;
+          bones.rightShin.rotation.x = 2.05;
+          bones.leftUpperArm.rotation.set(0.42, 0, -0.35);
+          bones.rightUpperArm.rotation.set(-1.15 + pump, 0, 0.24);
+          bones.rightForearm.rotation.y = 0.85;
+        } else {
+          // Hop up cleanly pointing to crowd!
+          const q = (p - 0.76) / 0.24;
+          this.glbPivot.position.y = vy + Math.sin(q * Math.PI) * 0.45;
+          bones.hips.position.y = lerp(0.82, hipBaseY, q);
+          bones.hips.rotation.set(lerp(-0.32, 0, q), 0, 0);
+          bones.spine.rotation.set(-0.18, 0, 0);
+          bones.leftThigh.rotation.set(0, 0, -0.14);
+          bones.rightThigh.rotation.set(0, 0, 0.14);
+          bones.leftShin.rotation.x = 0.08;
+          bones.rightShin.rotation.x = 0.08;
+          bones.leftUpperArm.rotation.set(-0.2, 0, -0.75);
+          bones.rightUpperArm.rotation.set(-1.55, 0, 0.35);
+        }
+        return;
+      }
+      if (this.celebType === 'cel_plop') {
+        // Comedic Ragdoll Plop celebration (leap & floppy bounce!)
+        const flop = Math.sin(p * Math.PI * 2.5);
+        this.glbPivot.position.y = p < 0.42 ? vy + Math.sin((p / 0.42) * Math.PI) * 1.9 : 0;
+        bones.hips.position.y = p < 0.42 ? hipBaseY : 0.72;
+        bones.hips.rotation.set(p < 0.42 ? flop * 0.9 : -1.48, p * Math.PI * 2.8, flop * 0.38);
+        bones.leftUpperArm.rotation.set(-0.6, 0, 0.85 + flop * 0.45);
+        bones.rightUpperArm.rotation.set(-0.6, 0, -0.85 - flop * 0.45);
+        bones.leftThigh.rotation.set(flop * 0.55, 0, -0.28);
+        bones.rightThigh.rotation.set(-flop * 0.55, 0, 0.28);
+        return;
+      }
+    }
+
+    // 1. FULL LIMP RAGDOLL TUMBLE
+    if (this.isRagdoll) {
+      this.ragdollTimer -= dt;
+      this.ragdollTilt.x += this.ragdollSpin.x * dt;
+      this.ragdollTilt.y += this.ragdollSpin.y * dt;
+      this.ragdollTilt.z += this.ragdollSpin.z * dt;
+      this.ragdollSpin.multiplyScalar(Math.pow(0.28, dt));
+
+      const targetH = this.pos.y > 0.2 ? this.pos.y + 0.95 : 0.48;
+      this.glbPivot.position.y = lerp(this.glbPivot.position.y, targetH - hipBaseY, dt * 14);
+      bones.hips.position.y = hipBaseY;
+      bones.hips.rotation.set(this.ragdollTilt.x, this.ragdollTilt.y, this.ragdollTilt.z);
+
+      const flail = Math.sin(time * 22 + this.id.length);
+      bones.spine.rotation.set(flail * 0.22, 0, Math.cos(time * 18) * 0.22);
+      bones.head.rotation.set(flail * 0.28, Math.sin(time * 14) * 0.2, Math.cos(time * 22) * 0.24);
+
+      bones.leftUpperArm.rotation.set(flail * 0.85, 0, -0.35 + flail * 0.55);
+      bones.rightUpperArm.rotation.set(-flail * 0.85, 0, 0.35 - flail * 0.55);
+      bones.leftForearm.rotation.set(0, -0.6 - Math.abs(flail) * 0.5, 0);
+      bones.rightForearm.rotation.set(0, 0.6 + Math.abs(flail) * 0.5, 0);
+
+      bones.leftThigh.rotation.set(flail * 0.85, 0, -0.18);
+      bones.rightThigh.rotation.set(-flail * 0.85, 0, 0.18);
+      bones.leftShin.rotation.set(0.55 + Math.abs(flail) * 0.65, 0, 0);
+      bones.rightShin.rotation.set(0.55 + Math.abs(Math.cos(time * 17)) * 0.65, 0, 0);
+
+      if (this.ragdollTimer <= 0) {
+        this.isRagdoll = false;
+        this.getUpTimer = this.config.player.getUpDuration || 0.44;
+      }
+      return;
+    }
+
+    // 2. SMOOTH GET-UP RECOVERY
+    if (this.getUpTimer > 0) {
+      this.getUpTimer = Math.max(0, this.getUpTimer - dt);
+      const t = 1 - this.getUpTimer / (this.config.player.getUpDuration || 0.44);
+      const ease = t * t * (3 - 2 * t);
+      this.glbPivot.position.y = lerp(this.glbPivot.position.y, 0, dt * 14);
+      bones.hips.position.y = lerp(0.75, hipBaseY, ease);
+      bones.hips.rotation.set(lerp(bones.hips.rotation.x, 0, dt * 12), lerp(bones.hips.rotation.y, 0, dt * 12), lerp(bones.hips.rotation.z, 0, dt * 12));
+      bones.spine.rotation.set(lerp(0.72, 0, ease), 0, 0);
+      bones.leftUpperArm.rotation.set(-0.35, 0, -1.2);
+      bones.rightUpperArm.rotation.set(-0.35, 0, 1.2);
+      bones.leftThigh.rotation.set(lerp(-0.85, 0, ease), 0, 0);
+      bones.rightThigh.rotation.set(lerp(-0.55, 0, ease), 0, 0);
+      bones.leftShin.rotation.set(lerp(1.25, 0.08, ease), 0, 0);
+      bones.rightShin.rotation.set(lerp(1.0, 0.08, ease), 0, 0);
+      return;
+    }
+
+    // 3. GOALKEEPER DIVE
+    if (this.diveTimer > 0) {
+      const d = Math.sin((this.diveTimer / 0.58) * Math.PI);
+      this.glbPivot.position.y = lerp(this.glbPivot.position.y, 0.45 * d, dt * 14);
+      bones.hips.position.y = lerp(bones.hips.position.y, hipBaseY * 0.72, dt * 14);
+      bones.hips.rotation.set(0, 0, lerp(bones.hips.rotation.z, this.diveDir * 1.32 * d, dt * 14));
+      bones.leftUpperArm.rotation.set(-1.35, 0, -0.25); // reach overhead to save!
+      bones.rightUpperArm.rotation.set(-1.35, 0, 0.25);
+      bones.leftForearm.rotation.set(0, -0.18, 0);
+      bones.rightForearm.rotation.set(0, 0.18, 0);
+      bones.leftThigh.rotation.set(0.25, 0, -0.1);
+      bones.rightThigh.rotation.set(-0.25, 0, 0.1);
+      return;
+    }
+
+    // 3b. FC 27 GOALKEEPER 1V1 SPREAD / CROUCH ("ACHICAR")
+    if (this.isGkSpread) {
+      this.glbPivot.position.y = lerp(this.glbPivot.position.y, vy, dt * 16);
+      bones.hips.position.y = lerp(bones.hips.position.y, hipBaseY - 0.52, dt * 16);
+      bones.hips.rotation.set(0.14, 0, 0);
+      bones.spine.rotation.set(0.28, 0, 0);
+      bones.head.rotation.set(-0.22, 0, 0);
+      bones.leftUpperArm.rotation.set(-0.32, 0, -0.58);
+      bones.rightUpperArm.rotation.set(-0.32, 0, 0.58);
+      bones.leftForearm.rotation.set(0, -0.25, 0);
+      bones.rightForearm.rotation.set(0, 0.25, 0);
+      bones.leftThigh.rotation.set(-0.62, 0, -0.52);
+      bones.rightThigh.rotation.set(-0.62, 0, 0.52);
+      bones.leftShin.rotation.set(1.12, 0, 0);
+      bones.rightShin.rotation.set(1.12, 0, 0);
+      return;
+    }
+
+    // 4. ATHLETIC SLIDE TACKLE
+    if (this.isSliding) {
+      this.glbPivot.position.y = lerp(this.glbPivot.position.y, 0, dt * 16);
+      bones.hips.position.y = lerp(bones.hips.position.y, 0.55, dt * 16);
+      bones.hips.rotation.set(lerp(bones.hips.rotation.x, -1.2, dt * 16), 0, lerp(bones.hips.rotation.z, 0.22, dt * 14));
+      bones.spine.rotation.set(0.32, 0, 0);
+      bones.head.rotation.set(0.55, 0, 0);
+      bones.rightThigh.rotation.set(-0.42, 0, 0.04);
+      bones.rightShin.rotation.set(0.08, 0, 0);
+      bones.leftThigh.rotation.set(0.32, 0, -0.18);
+      bones.leftShin.rotation.set(1.38, 0, 0);
+      bones.leftUpperArm.rotation.set(0.45, 0, -0.78);
+      bones.rightUpperArm.rotation.set(-0.45, 0, 0.85);
+      return;
+    }
+
+    // 5. NATURAL, FLUID ATHLETIC WALK / JOG / SPRINT / DRIBBLE / KICK / SKILL ANIMATIONS
+    const horizSpeed = Math.hypot(this.vel.x, this.vel.z);
+    const rawSpeedRatio = Math.min(1.22, horizSpeed / this.config.player.sprintSpeed);
+    this.animSpeedRatio = expLerp(this.animSpeedRatio, rawSpeedRatio, 10.5);
+    const sr = this.animSpeedRatio;
+    const isMoving = sr > 0.045;
+
+    if (isMoving && this.onGround) {
+      const cadenceMult = this.isAgileDribble ? 1.32 : 1.0;
+      this.stridePhase += dt * (4.6 + sr * 10.2) * cadenceMult;
+    }
+
+    const s = Math.sin(this.stridePhase);
+    const c = Math.cos(this.stridePhase);
+    const breath = Math.sin(time * 2.1 + this.id.length);
+    const idleShift = Math.sin(time * 1.15 + this.id.length) * 0.04;
+
+    // Weight-transfer center-of-mass rise & fall (double-frequency footstrike drop + flight rise!)
+    const bob = isMoving && this.onGround
+      ? Math.abs(c) * (0.045 + sr * 0.14) - Math.pow(Math.max(0, -Math.abs(s)), 2) * 0.02
+      : breath * 0.022;
+
+    const leanFwd = this.onGround
+      ? (this.explosiveTimer > 0
+          ? 0.42
+          : this.isAgileDribble
+          ? 0.24 + sr * 0.12
+          : this.isShielding
+          ? 0.3
+          : this.isJockeying
+          ? 0.22
+          : isMoving
+          ? 0.05 + sr * 0.29
+          : 0.03)
+      : 0.1;
+    this.torsoTiltX = expLerp(this.torsoTiltX, leanFwd, 12);
+    this.torsoTiltZ = expLerp(
+      this.torsoTiltZ,
+      THREE.MathUtils.clamp(-localAccSide * 0.011 + (isMoving ? 0 : idleShift * 0.35), -0.28, 0.28),
+      10
+    );
+
+    // Fluid Skill Move choreographies (Stepover | Roulette | Elastico | Rainbow | Croqueta)
+    let targetSpinY = 0;
+    let bodySwayZ = 0;
+    let crouchY = this.isAgileDribble ? -0.22 : this.isJockeying ? -0.26 : this.isShielding ? -0.24 : -0.04;
+    let extraHopY = 0;
+    const skDur = this.skillDuration || 0.65;
+    const skProg = this.skillTimer > 0 ? Math.min(1, 1 - this.skillTimer / skDur) : 0;
+
+    if (this.skillTimer > 0) {
+      const env = Math.sin(skProg * Math.PI);
+      if (this.skillType === 'roulette') {
+        const ease = skProg < 0.5 ? 2 * skProg * skProg : 1 - Math.pow(-2 * skProg + 2, 2) / 2;
+        targetSpinY = ease * Math.PI * 2;
+        crouchY = -0.34 * env;
+        bodySwayZ = Math.sin(skProg * Math.PI * 2) * 0.24;
+        extraHopY = 0.16 * env;
+      } else if (this.skillType === 'stepover') {
+        bodySwayZ = Math.sin(skProg * Math.PI * 4) * 0.48 * env;
+        crouchY = -0.42 * env;
+        extraHopY = Math.abs(Math.sin(skProg * Math.PI * 2)) * 0.12;
+      } else if (this.skillType === 'elastico') {
+        bodySwayZ = Math.sin(skProg * Math.PI * 2) * 0.56 * env;
+        crouchY = -0.36 * env;
+        extraHopY = 0.18 * env;
+      } else if (this.skillType === 'croqueta') {
+        bodySwayZ = Math.sin(skProg * Math.PI) * 0.42;
+        crouchY = -0.3 * env;
+        extraHopY = 0.1 * env;
+      } else if (this.skillType === 'rainbow') {
+        crouchY = skProg < 0.4 ? -0.5 * (skProg / 0.4) : 0;
+        extraHopY = skProg >= 0.4 ? 0.85 * Math.sin(((skProg - 0.4) / 0.6) * Math.PI) : 0;
+      }
+    }
+
+    // Smooth spin wrap when exiting roulette
+    this.animSpinY = this.skillTimer > 0 && this.skillType === 'roulette'
+      ? targetSpinY
+      : expLerp(this.animSpinY, 0, 18);
+
+    this.glbPivot.position.y = expLerp(this.glbPivot.position.y, vy + extraHopY, 26);
+    bones.hips.position.y = expLerp(bones.hips.position.y, hipBaseY + bob + crouchY, 22);
+
+    let shotTwist = 0;
+    if (this.isCharging) {
+      shotTwist = this.kickShotType === 'powerShot' ? -0.72 * this.kickCharge : -0.48 * this.kickCharge;
+    } else if (this.kickAnimTimer > 0) {
+      shotTwist = 0.62 * Math.sin((this.kickAnimTimer / 0.36) * Math.PI);
+    } else if (this.passAnimTimer > 0) {
+      shotTwist = 0.28 * Math.sin((this.passAnimTimer / 0.24) * Math.PI);
+    }
+
+    const moveAmp = THREE.MathUtils.clamp(sr * 1.15, 0, 1);
+    const hipTwist = isMoving ? s * 0.11 * moveAmp : 0;
+    const hipList = isMoving ? s * 0.045 * moveAmp : idleShift * 0.4;
+
+    bones.hips.rotation.set(
+      expLerp(bones.hips.rotation.x, this.skillType === 'rainbow' && this.skillTimer > 0 ? 0.28 * Math.sin(skProg * Math.PI) : 0, 16),
+      this.animSpinY + hipTwist,
+      expLerp(bones.hips.rotation.z, this.torsoTiltZ * 0.52 + bodySwayZ * 0.6 + hipList, 15)
+    );
+    bones.spine.rotation.set(
+      this.torsoTiltX + (this.isCharging ? -0.3 * this.kickCharge : this.kickAnimTimer > 0 ? 0.28 * Math.sin((this.kickAnimTimer / 0.36) * Math.PI) : this.skillTimer > 0 ? 0.2 : breath * 0.02),
+      (isMoving ? -s * 0.16 * moveAmp : 0) + shotTwist + bodySwayZ * 0.7,
+      this.torsoTiltZ * 0.65 - bodySwayZ * 0.52 - hipList * 0.6
+    );
+    bones.head.rotation.set(
+      this.headSpringX * 0.85 - this.torsoTiltX * 0.52 + breath * 0.015,
+      (isMoving ? s * 0.08 * moveAmp : Math.sin(time * 0.9 + this.id.length) * 0.05) - shotTwist * 0.55,
+      this.headSpringZ * 0.85 - bodySwayZ * 0.28
+    );
+
+    // ANATOMICAL BIOMECHANICAL GAIT (double-knee bend + heel recovery + plant support!):
+    const thighFwdScale = this.isAgileDribble ? 0.32 + sr * 0.48 : 0.34 + sr * 0.76;
+    const thighBackScale = this.isAgileDribble ? 0.24 + sr * 0.38 : 0.26 + sr * 0.58;
+    const lSwing = -s; // >0 forward leg drive, <0 rear push-off
+    const rSwing = s;
+    let lThighX = isMoving ? (lSwing > 0 ? -lSwing * thighFwdScale : -lSwing * thighBackScale) * moveAmp : -0.05;
+    let rThighX = isMoving ? (rSwing > 0 ? -rSwing * thighFwdScale : -rSwing * thighBackScale) * moveAmp : -0.05;
+
+    // Real knee flexion: slight shock-absorption bend on heel-strike + high heel fold during rear recovery!
+    const kneeFlex = (swing, cosVal) => {
+      const recoveryFold = Math.max(0, -swing) * (0.45 + sr * 0.88);
+      const swingPrep = Math.max(0, -cosVal) * (0.3 + sr * 0.48);
+      return 0.09 + (recoveryFold + swingPrep) * moveAmp;
+    };
+    let lShinX = isMoving ? kneeFlex(lSwing, c) : 0.11;
+    let rShinX = isMoving ? kneeFlex(rSwing, -c) : 0.11;
+    let lThighZ = isMoving ? (this.isAgileDribble ? -0.14 - Math.max(0, c) * 0.12 : -0.04) : -0.07;
+    let rThighZ = isMoving ? (this.isAgileDribble ? 0.14 + Math.max(0, -c) * 0.12 : 0.04) : 0.07;
+
+    if (this.isShielding && isMoving) {
+      lThighZ = -0.24;
+      rThighZ = 0.24;
+      lShinX += 0.22;
+      rShinX += 0.22;
+    }
+
+    if (this.skillTimer > 0) {
+      if (this.skillType === 'stepover') {
+        const leftActive = skProg < 0.5;
+        if (leftActive) {
+          const ph = skProg * 2 * Math.PI;
+          lThighX = -1.18 * Math.sin(ph) - 0.16;
+          lThighZ = -0.88 * Math.sin(ph) - 0.22;
+          lShinX = 0.72 + 0.5 * Math.sin(ph * 2);
+          rThighX = 0.22;
+          rShinX = 0.48;
+        } else {
+          const ph = (skProg - 0.5) * 2 * Math.PI;
+          rThighX = -1.18 * Math.sin(ph) - 0.16;
+          rThighZ = 0.88 * Math.sin(ph) + 0.22;
+          rShinX = 0.72 + 0.5 * Math.sin(ph * 2);
+          lThighX = 0.22;
+          lShinX = 0.48;
+        }
+      } else if (this.skillType === 'roulette') {
+        if (skProg < 0.5) {
+          rThighX = -0.92 * Math.sin(skProg * Math.PI * 2);
+          rShinX = 1.12;
+          rThighZ = 0.24;
+          lThighX = 0.26;
+          lShinX = 0.55;
+        } else {
+          lThighX = -1.04 * Math.sin((skProg - 0.5) * Math.PI * 2);
+          lShinX = 0.55;
+          lThighZ = -0.24;
+          rThighX = 0.26;
+          rShinX = 0.5;
+        }
+      } else if (this.skillType === 'elastico') {
+        const snap = Math.sin(skProg * Math.PI * 2);
+        rThighX = -0.92 - 0.34 * Math.abs(snap);
+        rThighZ = 1.02 * snap;
+        rShinX = 0.48 + 0.56 * Math.max(0, -snap);
+        lThighX = 0.28;
+        lShinX = 0.54;
+      } else if (this.skillType === 'croqueta') {
+        const hop = Math.sin(skProg * Math.PI);
+        lThighX = -0.68 * hop;
+        lThighZ = -0.45 * hop;
+        rThighX = -0.52 * hop;
+        rThighZ = 0.58 * hop;
+        lShinX = 0.65 * hop;
+        rShinX = 0.75 * hop;
+      } else if (this.skillType === 'rainbow') {
+        const k = Math.sin(skProg * Math.PI);
+        rThighX = 1.72 * k;
+        rShinX = 1.95 * k;
+        lThighX = -0.82 * k;
+        lShinX = 0.72 * k;
+      }
+    }
+
+    if (this.isCharging) {
+      const pwrMult = this.kickShotType === 'powerShot' ? 1.42 : 1.0;
+      rThighX = 0.72 + this.kickCharge * 1.08 * pwrMult;
+      rShinX = 0.76 + this.kickCharge * 0.68 * pwrMult;
+      lThighX = -0.42 - (this.kickShotType === 'powerShot' ? 0.18 : 0);
+      lShinX = 0.42;
+      lThighZ = -0.14;
+    } else if (this.kickAnimTimer > 0) {
+      const k = Math.sin((this.kickAnimTimer / 0.36) * Math.PI);
+      rThighX = -1.68 * k;
+      rShinX = 0.14;
+      lThighX = 0.34 * k;
+      lShinX = 0.44;
+    } else if (this.passAnimTimer > 0) {
+      const k = Math.sin((this.passAnimTimer / 0.24) * Math.PI);
+      rThighX = -0.96 * k;
+      rShinX = 0.24;
+      rThighZ = 0.38 * k;
+    } else if (this.pokeAnimTimer > 0) {
+      const k = Math.sin((this.pokeAnimTimer / 0.22) * Math.PI);
+      rThighX = -1.16 * k;
+      rShinX = 0.12;
+    } else if (!this.onGround) {
+      lThighX = -0.52;
+      lShinX = 0.96;
+      rThighX = 0.38;
+      rShinX = 1.02;
+    } else if (!isMoving && this.isKeeper) {
+      lThighX = -0.26;
+      rThighX = -0.26;
+      lShinX = 0.52;
+      rShinX = 0.52;
+      lThighZ = -0.2;
+      rThighZ = 0.2;
+    }
+
+    bones.leftThigh.rotation.set(
+      expLerp(bones.leftThigh.rotation.x, lThighX, 24),
+      0,
+      expLerp(bones.leftThigh.rotation.z, lThighZ, 20)
+    );
+    bones.rightThigh.rotation.set(
+      expLerp(bones.rightThigh.rotation.x, rThighX, 24),
+      0,
+      expLerp(bones.rightThigh.rotation.z, rThighZ, 20)
+    );
+    bones.leftShin.rotation.x = expLerp(bones.leftShin.rotation.x, lShinX, 24);
+    bones.rightShin.rotation.x = expLerp(bones.rightShin.rotation.x, rShinX, 24);
+
+    // Contralateral natural arm swing with clear shoulder separation from torso!
+    const armAmp = isMoving ? Math.min(1, sr * 1.55) : 0;
+    const armSwing = isMoving ? (0.58 + sr * 0.68) * armAmp : 0;
+    const swingCenter = isMoving ? -0.14 - sr * 0.16 : -0.04;
+    // Clear 20°-27° arm clearance away from ribcage (never hugging torso!)
+    let lArmZ = -1.24 + sr * 0.1 + (this.isAgileDribble ? 0.22 : 0) + (isMoving ? Math.max(0, -s) * 0.06 * armAmp : 0);
+    let rArmZ = 1.24 - sr * 0.1 - (this.isAgileDribble ? 0.22 : 0) - (isMoving ? Math.max(0, s) * 0.06 * armAmp : 0);
+    // Contralateral: when right leg swings forward (s > 0), LEFT arm swings forward (lArmX < 0)!
+    let lArmX = isMoving ? swingCenter - s * armSwing : -0.04 + breath * 0.025;
+    let rArmX = isMoving ? swingCenter + s * armSwing : -0.04 - breath * 0.025;
+    // Natural elbow pump: gentle bend while walking, deep ~95° athletic pump when running, subtle cross-chest angle on forward drive
+    let lElbowY = -0.34 - sr * 0.88 - (isMoving ? Math.max(0, s) * 0.34 * armAmp : 0);
+    let rElbowY = 0.34 + sr * 0.88 + (isMoving ? Math.max(0, -s) * 0.34 * armAmp : 0);
+    const lArmY = isMoving ? -0.08 - Math.max(0, s) * 0.22 * armAmp : 0.04;
+    const rArmY = isMoving ? 0.08 + Math.max(0, -s) * 0.22 * armAmp : -0.04;
+
+    if (this.emoteTimer > 0) {
+      lArmZ = 0.92 + Math.sin(time * 16) * 0.28;
+      rArmZ = -0.92 - Math.sin(time * 16) * 0.28;
+      lArmX = -0.2;
+      rArmX = -0.2;
+      lElbowY = -0.25;
+      rElbowY = 0.25;
+    } else if (this.skillTimer > 0) {
+      lArmZ = -0.34 + bodySwayZ * 0.8;
+      rArmZ = 0.34 + bodySwayZ * 0.8;
+      lArmX = -0.45 + Math.sin(skProg * Math.PI * 2) * 0.6;
+      rArmX = -0.45 - Math.sin(skProg * Math.PI * 2) * 0.6;
+      lElbowY = -0.95;
+      rElbowY = 0.95;
+    } else if (this.isShielding) {
+      // Protective arm out shielding defender away from ball!
+      lArmZ = -0.68;
+      rArmZ = 0.82;
+      lArmX = 0.35;
+      rArmX = -0.28;
+      lElbowY = -0.78;
+      rElbowY = 0.62;
+    } else if (this.isCharging) {
+      lArmZ = -0.56;
+      rArmZ = 0.72;
+      lArmX = -0.82 * this.kickCharge;
+      rArmX = 0.56 * this.kickCharge;
+      lElbowY = -0.85;
+      rElbowY = 0.72;
+    } else if (this.kickAnimTimer > 0) {
+      lArmZ = -0.52;
+      rArmZ = 0.64;
+      lArmX = 0.52;
+      rArmX = -0.72;
+      lElbowY = -0.75;
+      rElbowY = 0.68;
+    } else if (this.passAnimTimer > 0) {
+      lArmZ = -0.9;
+      rArmZ = 0.9;
+      lArmX = -0.38;
+      rArmX = 0.28;
+      lElbowY = -0.64;
+      rElbowY = 0.58;
+    } else if (this.isKeeper) {
+      lArmZ = -0.98;
+      rArmZ = 0.98;
+      lArmX = -0.62;
+      rArmX = -0.62;
+      lElbowY = -0.88;
+      rElbowY = 0.88;
+    } else if (this.passCallTimer > 0) {
+      rArmZ = 0.45;
+      rArmX = -2.45;
+      rElbowY = 0.15;
+    }
+
+    bones.leftUpperArm.rotation.set(
+      expLerp(bones.leftUpperArm.rotation.x, lArmX, 18),
+      expLerp(bones.leftUpperArm.rotation.y, lArmY, 16),
+      expLerp(bones.leftUpperArm.rotation.z, lArmZ, 17)
+    );
+    bones.rightUpperArm.rotation.set(
+      expLerp(bones.rightUpperArm.rotation.x, rArmX, 18),
+      expLerp(bones.rightUpperArm.rotation.y, rArmY, 16),
+      expLerp(bones.rightUpperArm.rotation.z, rArmZ, 17)
+    );
+    bones.leftForearm.rotation.y = expLerp(bones.leftForearm.rotation.y, lElbowY, 18);
+    bones.rightForearm.rotation.y = expLerp(bones.rightForearm.rotation.y, rElbowY, 18);
+  }
+
+  dispose(scene) {
+    scene.remove(this.root);
+  }
+}

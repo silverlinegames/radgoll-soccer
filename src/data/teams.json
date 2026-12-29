@@ -1,0 +1,68 @@
+{
+  "blue": {
+    "id": "blue",
+    "labelEs": "AZUL",
+    "labelEn": "BLUE",
+    "primary": "#1560d4",
+    "secondary": "#0c3a85",
+    "accent": "#60c5ff",
+    "shorts": "#0f469e",
+    "socks": "#1560d4",
+    "cleats": "#0f172a",
+    "cleatAccent": "#38bdf8",
+    "keeperPrimary": "#059669",
+    "keeperSecondary": "#065f46",
+    "keeperShorts": "#064e3b",
+    "goalSide": -1,
+    "bannerGradient": ["#1560d4", "#5aa8ff"],
+    "botNames": [
+      "Pandequeso",
+      "RayoAzul",
+      "TikiTaka",
+      "El_Muro",
+      "ChilenaPro",
+      "Zurdo_10",
+      "Cebollita",
+      "Goleador99",
+      "Valverde_8",
+      "Kroos_Jr"
+    ]
+  },
+  "red": {
+    "id": "red",
+    "labelEs": "ROJO",
+    "labelEn": "RED",
+    "primary": "#d62839",
+    "secondary": "#8c1522",
+    "accent": "#ff8fa3",
+    "shorts": "#b01e2e",
+    "socks": "#d62839",
+    "cleats": "#0f172a",
+    "cleatAccent": "#fb7185",
+    "keeperPrimary": "#d97706",
+    "keeperSecondary": "#92400e",
+    "keeperShorts": "#78350f",
+    "goalSide": 1,
+    "bannerGradient": ["#ff6b78", "#c81e2f"],
+    "botNames": [
+      "El_Huesudo",
+      "Bacon",
+      "Ask999j",
+      "TiroLoco",
+      "Fuego_9",
+      "ParedRoja",
+      "Gambeta",
+      "LaPulga",
+      "Modric_10",
+      "Relampago"
+    ]
+  },
+  "skinTones": [
+    "#f2c1a0",
+    "#e6ad85",
+    "#d49268",
+    "#b8724b",
+    "#8c5234",
+    "#f7d2b8"
+  ]
+}

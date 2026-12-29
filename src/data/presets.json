@@ -1,0 +1,101 @@
+{
+  "modes": [
+    { "id": "8v8", "label": "8 vs 8", "perTeam": 8, "hasKeeper": true, "descEs": "Fútbol 8 épico", "descEn": "Epic Football 8" },
+    { "id": "5v5", "label": "5 vs 5", "perTeam": 5, "hasKeeper": true, "descEs": "Rápido e intenso", "descEn": "Fast 5-a-side" },
+    { "id": "3v3", "label": "3 vs 3", "perTeam": 3, "hasKeeper": true, "descEs": "Espacio abierto", "descEn": "Open pitch" },
+    { "id": "1v1", "label": "1 vs 1", "perTeam": 1, "hasKeeper": false, "descEs": "Duelo directo", "descEn": "Direct duel" },
+    { "id": "practice", "label": "Práctica", "perTeam": 1, "hasKeeper": true, "descEs": "Libre con portero", "descEn": "Free play w/ GK", "isPractice": true }
+  ],
+  "positions": [
+    { "id": "left", "labelEs": "IZQ (EI)", "labelEn": "LEFT (LW)", "shortEs": "IZQ", "shortEn": "LW" },
+    { "id": "center", "labelEs": "CENTRO (DC)", "labelEn": "CENTER (ST)", "shortEs": "DC", "shortEn": "ST" },
+    { "id": "right", "labelEs": "DER (ED)", "labelEn": "RIGHT (RW)", "shortEs": "DER", "shortEn": "RW" },
+    { "id": "gk", "labelEs": "PORTERO (FC27)", "labelEn": "KEEPER (FC27)", "shortEs": "POR", "shortEn": "GK" }
+  ],
+  "durations": [
+    { "id": 120, "label": "2 min" },
+    { "id": 180, "label": "3 min" },
+    { "id": 300, "label": "5 min" }
+  ],
+  "difficulties": [
+    {
+      "id": "easy",
+      "labelEs": "Fácil",
+      "labelEn": "Easy",
+      "speedMult": 0.78,
+      "reactionTime": 0.42,
+      "shootAccuracy": 0.62,
+      "tackleChance": 0.24,
+      "keeperSkill": 0.58
+    },
+    {
+      "id": "normal",
+      "labelEs": "Normal",
+      "labelEn": "Normal",
+      "speedMult": 0.92,
+      "reactionTime": 0.2,
+      "shootAccuracy": 0.78,
+      "tackleChance": 0.46,
+      "keeperSkill": 0.78
+    },
+    {
+      "id": "pro",
+      "labelEs": "Pro",
+      "labelEn": "Pro",
+      "speedMult": 1.03,
+      "reactionTime": 0.09,
+      "shootAccuracy": 0.93,
+      "tackleChance": 0.65,
+      "keeperSkill": 0.92
+    }
+  ],
+  "hairs": [
+    { "id": "bald", "labelEs": "Clásico", "labelEn": "Classic" },
+    { "id": "bacon", "labelEs": "Bacon", "labelEn": "Bacon" },
+    { "id": "spiky", "labelEs": "Puntas", "labelEn": "Spiky" },
+    { "id": "afro", "labelEs": "Afro", "labelEn": "Afro" },
+    { "id": "cap", "labelEs": "Gorra", "labelEn": "Cap" },
+    { "id": "headband", "labelEs": "Cinta", "labelEn": "Headband" }
+  ],
+  "hairColors": [
+    "#3b2416",
+    "#18181b",
+    "#d97706",
+    "#facc15",
+    "#b91c1c",
+    "#2563eb",
+    "#ec4899"
+  ],
+  "skillMoves": [
+    { "id": "stepover", "labelEs": "BICICLETA", "labelEn": "STEPOVER" },
+    { "id": "roulette", "labelEs": "RULETA 360°", "labelEn": "ROULETTE 360°" },
+    { "id": "elastico", "labelEs": "ELÁSTICO", "labelEn": "ELASTICO" },
+    { "id": "croqueta", "labelEs": "LA CROQUETA", "labelEn": "LA CROQUETA" },
+    { "id": "rainbow", "labelEs": "SOMBRERITO", "labelEn": "RAINBOW FLICK" }
+  ],
+  "controlsLegend": [
+    { "keys": ["Click Izq"], "pad": "B / ◯", "actionEs": "Tiro (cám. abajo = Raso / alta = Cabezazo)", "actionEn": "Shoot (cam down = Low / high = Header)" },
+    { "keys": ["R + Click Izq / 5"], "pad": "LT / L2 + B", "actionEs": "CHILENA acrobática", "actionEn": "BICYCLE Kick" },
+    { "keys": ["Q/E + R + Click / 6"], "pad": "LT+LB + B", "actionEs": "ESCORPIÓN de tacón", "actionEn": "SCORPION Kick" },
+    { "keys": ["Q / Rueda"], "pad": "LB / L1 (fija)", "actionEs": "Activar/ajustar efecto libre", "actionEn": "Latch / dial curve freely" },
+    { "keys": ["Alt + Click"], "pad": "RB / R1 + B", "actionEs": "Vaselina (Chip)", "actionEn": "Chip Shot" },
+    { "keys": ["Ctrl + Click / P"], "pad": "LB+RB + B", "actionEs": "TIRO POTENTE (FIFA 23)", "actionEn": "POWER SHOT (FIFA 23)" },
+    { "keys": ["Click Der / J"], "pad": "A / ✕", "actionEs": "Pase (con) / Pedir (equipo) / Contener (def)", "actionEn": "Pass / Call (team) / Contain (def)" },
+    { "keys": ["U / G"], "pad": "Y / △", "actionEs": "Filtrado (con) / Pedir pase (sin)", "actionEn": "Through / Call for pass" },
+    { "keys": ["C"], "pad": "X / □", "actionEs": "Centro (con) / Barrida (def)", "actionEn": "Cross (ball) / Slide (def)" },
+    { "keys": ["F (mant. con)"], "pad": "RB / R1 (mant)", "actionEs": "Regate Ágil R1 (control fino FIFA)", "actionEn": "R1 Agile Controlled Dribble" },
+    { "keys": ["R (mant. con)"], "pad": "LT / L2 (mant)", "actionEs": "Proteger balón (Escudo L2)", "actionEn": "L2 Shield Dribble" },
+    { "keys": ["Shift ×2"], "pad": "RT + RS", "actionEs": "Autopase largo (Knock-On)", "actionEn": "Heavy Knock-On Burst" },
+    { "keys": ["1-4 / Z"], "pad": "RB + RS", "actionEs": "Regates (Bicicleta / Ruleta / Croqueta)", "actionEn": "Skill Moves (Stepover / Roulette / Croqueta)" },
+    { "keys": ["V"], "pad": "View", "actionEs": "Cámara Pro / FIFA / TV", "actionEn": "Pro / FIFA / TV Cam" }
+  ],
+  "gkControlsLegend": [
+    { "keys": ["WASD"], "pad": "LS", "actionEs": "Mover / Posicionar", "actionEn": "Move / Position" },
+    { "keys": ["R + ←→↓"], "pad": "LT + LS", "actionEs": "Apuntar y tirarse (↖ ↗ ↓ ↙ ↘)", "actionEn": "Aim & Dive (5 directions)" },
+    { "keys": ["Espacio / J"], "pad": "A / ✕", "actionEs": "Saltar (o tirarse si apuntas con LT)", "actionEn": "Jump (or Dive with LT aim)" },
+    { "keys": ["X / F"], "pad": "X / □", "actionEs": "Achicar / Agacharse como portero", "actionEn": "Crouch / Spread 1v1" },
+    { "keys": ["C / Click Izq"], "pad": "B / ◯", "actionEs": "Despejar balón arriba/lejos", "actionEn": "Clear / Punt" },
+    { "keys": ["V"], "pad": "View", "actionEs": "Cámara Pro / FIFA / TV (igual que jugador)", "actionEn": "Pro / FIFA / TV Cam (matches player)" },
+    { "keys": ["Fuera del área"], "pad": "—", "actionEs": "Controles normales de jugador", "actionEn": "Normal player controls" }
+  ]
+}
