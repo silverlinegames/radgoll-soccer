@@ -1,14 +1,13 @@
 'use client';
 
 import React from 'react';
-import { X, Globe, Eye, Compass, MousePointer, Radar, Shield, Zap, Check, User } from 'lucide-react';
+import { X, Globe, Eye, MousePointer, Radar, Shield, Zap, Check, User } from 'lucide-react';
 
 export default function SettingsModal({ open, onClose, settings, updateSettings, t }) {
   if (!open) return null;
   const isEs = settings.lang === 'es';
 
   const toggles = [
-    { key: 'showTrajectory', label: t.showTraj, val: settings.showTrajectory !== false, icon: Compass },
     { key: 'showNames', label: t.showNames, val: settings.showNames !== false, icon: Eye },
     { key: 'showRadar', label: t.showRadar, val: settings.showRadar !== false, icon: Radar },
     { key: 'showGkUi', label: t.showGkUi, val: settings.showGkUi !== false, icon: Shield },

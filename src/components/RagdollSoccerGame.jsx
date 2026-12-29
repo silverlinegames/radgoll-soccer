@@ -147,7 +147,7 @@ export default function RagdollSoccerGame() {
     hairColor: '#5c3a21',
     skinTone: '#f2c1a0',
     sensitivity: 1.0,
-    showTrajectory: true,
+    showTrajectory: false,
     showNames: true,
     showRadar: true,
     showGkUi: true,

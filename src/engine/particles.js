@@ -43,31 +43,6 @@ export class ParticleSystem {
     this.trailMesh.frustumCulled = false;
     this.trailHistory = [];
     this.scene.add(this.trailMesh);
-
-    // Shot trajectory preview arc (when charging kick!)
-    this.trajPoints = 28;
-    const trajGeo = new THREE.BufferGeometry();
-    trajGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.trajPoints * 3), 3));
-    this.trajMat = new THREE.LineBasicMaterial({
-      color: 0x34d399,
-      transparent: true,
-      opacity: 0.88,
-      depthTest: true,
-    });
-    this.trajLine = new THREE.Line(trajGeo, this.trajMat);
-    this.trajLine.visible = false;
-    this.trajLine.frustumCulled = false;
-    this.scene.add(this.trajLine);
-
-    // Landing marker ring on pitch during trajectory preview
-    const ringGeo = new THREE.RingGeometry(0.45, 0.72, 24);
-    ringGeo.rotateX(-Math.PI / 2);
-    this.trajRing = new THREE.Mesh(
-      ringGeo,
-      new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.7, side: THREE.DoubleSide })
-    );
-    this.trajRing.visible = false;
-    this.scene.add(this.trajRing);
   }
 
   emit(pos, count = 8, options = {}) {
@@ -127,63 +102,9 @@ export class ParticleSystem {
     });
   }
 
-  updateTrajectory(visible, startPos, velocity, spin, gravity, magnusStrength, airDrag, sweetSpot = false, hasCurve = false) {
-    if (!visible) {
-      this.trajLine.visible = false;
-      this.trajRing.visible = false;
-      return;
-    }
-    this.trajLine.visible = true;
-    const pos = startPos.clone();
-    const vel = velocity.clone();
-    const sp = spin.clone();
-    const dt = 0.048;
-    const attr = this.trajLine.geometry.attributes.position;
-    let landed = false;
-    let landPos = pos.clone();
-
-    for (let i = 0; i < this.trajPoints; i++) {
-      attr.setXYZ(i, pos.x, Math.max(0.08, pos.y), pos.z);
-      if (!landed) {
-        // Exact match to engine's direction-independent FIFA 22 Magnus aerodynamics!
-        const horizSpd = Math.hypot(vel.x, vel.z);
-        if (horizSpd > 2.5 && sp.lengthSq() > 0.04) {
-          const dirX = vel.x / horizSpd;
-          const dirZ = vel.z / horizSpd;
-          const sideScale = magnusStrength * 0.036;
-          vel.x += -dirZ * sp.y * horizSpd * sideScale * dt;
-          vel.z += dirX * sp.y * horizSpd * sideScale * dt;
-          if (pos.y > 0.72) {
-            vel.y -= sp.x * horizSpd * sideScale * 0.55 * dt;
-          }
-        }
-        vel.y += gravity * dt;
-        const preSpd = vel.length();
-        const quadDrag = typeof airDrag === 'object' ? (airDrag?.quad ?? 0.0028) : 0.0028;
-        const linDrag = typeof airDrag === 'object' ? (airDrag?.lin ?? 0.06) : 0.06;
-        const spinDrag = typeof airDrag === 'object' ? (airDrag?.spinDrag ?? 0.99) : 0.99;
-        vel.multiplyScalar(Math.max(0.5, 1 - (quadDrag * preSpd + linDrag) * dt));
-        sp.multiplyScalar(Math.pow(spinDrag, dt * 60));
-        pos.addScaledVector(vel, dt);
-        if (pos.y <= 0.64 && i > 1) {
-          pos.y = 0.14;
-          landed = true;
-          landPos.copy(pos);
-        }
-      }
-    }
-    attr.needsUpdate = true;
-
-    const color = sweetSpot ? 0x1ce5b0 : hasCurve ? 0xc084fc : 0xffffff;
-    this.trajMat.color.setHex(color);
-    this.trajRing.material.color.setHex(color);
-
-    if (landed) {
-      this.trajRing.visible = true;
-      this.trajRing.position.set(landPos.x, 0.09, landPos.z);
-    } else {
-      this.trajRing.visible = false;
-    }
+  updateTrajectory() {
+    // Ball trajectory preview disabled
+    return;
   }
 
   updateTrail(ballPos, ballVel, ballSpin, dt) {

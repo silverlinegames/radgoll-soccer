@@ -162,7 +162,9 @@ export class RagdollPlayer {
     this.acrobatTimer = 0;
     this.acrobatType = null;
     this.diveTimer = 0;
+    this.diveDuration = 0.58;
     this.diveDir = 0;
+    this.diveHeight = 0;
 
     // Ragdoll knockdown + smooth get-up transition!
     this.isRagdoll = false;
@@ -470,8 +472,10 @@ export class RagdollPlayer {
     this.setExpression('determined');
   }
 
-  triggerDive(dirSign) {
-    this.diveTimer = 0.58;
+  triggerDive(dirSign, heightSign = 0) {
+    this.diveHeight = heightSign;
+    this.diveDuration = heightSign > 0 ? 0.72 : 0.56;
+    this.diveTimer = this.diveDuration;
     this.diveDir = dirSign;
     this.setExpression('determined');
   }
@@ -658,9 +662,15 @@ export class RagdollPlayer {
 
     // 3. GOALKEEPER DIVE
     if (this.diveTimer > 0) {
-      const d = Math.sin((this.diveTimer / 0.58) * Math.PI);
-      this.bodyPivot.position.y = THREE.MathUtils.lerp(this.bodyPivot.position.y, 0.92 + d * 0.45, dt * 14);
-      this.bodyPivot.rotation.z = THREE.MathUtils.lerp(this.bodyPivot.rotation.z, this.diveDir * 1.38 * d, dt * 14);
+      const dur = this.diveDuration || 0.58;
+      const d = Math.sin((this.diveTimer / dur) * Math.PI);
+      const isHigh = (this.diveHeight || 0) > 0;
+      this.bodyPivot.position.y = THREE.MathUtils.lerp(
+        this.bodyPivot.position.y,
+        (isHigh ? 1.44 + this.pos.y : 0.92 + this.pos.y) + d * (isHigh ? 0.55 : 0.25),
+        dt * 16
+      );
+      this.bodyPivot.rotation.set(0, 0, THREE.MathUtils.lerp(this.bodyPivot.rotation.z, this.diveDir * (isHigh ? 1.15 : 1.4) * d, dt * 16));
       this.leftArm.shoulder.rotation.set(-2.6, 0, -0.35);
       this.rightArm.shoulder.rotation.set(-2.6, 0, 0.35);
       this.leftArm.elbow.rotation.x = -0.25;
@@ -1146,18 +1156,28 @@ export class RagdollPlayer {
       return;
     }
 
-    // 3. GOALKEEPER DIVE
+    // 3. GOALKEEPER DIVE (pure lateral/diagonal stretch without spinning character!)
     if (this.diveTimer > 0) {
-      const d = Math.sin((this.diveTimer / 0.58) * Math.PI);
-      this.glbPivot.position.y = lerp(this.glbPivot.position.y, 0.45 * d, dt * 14);
-      bones.hips.position.y = lerp(bones.hips.position.y, hipBaseY * 0.72, dt * 14);
-      bones.hips.rotation.set(0, 0, lerp(bones.hips.rotation.z, this.diveDir * 1.32 * d, dt * 14));
-      bones.leftUpperArm.rotation.set(-1.35, 0, -0.25); // reach overhead to save!
-      bones.rightUpperArm.rotation.set(-1.35, 0, 0.25);
-      bones.leftForearm.rotation.set(0, -0.18, 0);
-      bones.rightForearm.rotation.set(0, 0.18, 0);
-      bones.leftThigh.rotation.set(0.25, 0, -0.1);
-      bones.rightThigh.rotation.set(-0.25, 0, 0.1);
+      const dur = this.diveDuration || 0.58;
+      const d = Math.sin((this.diveTimer / dur) * Math.PI);
+      const isHigh = (this.diveHeight || 0) > 0;
+      const isLow = (this.diveHeight || 0) < 0;
+      const rollAngle = isHigh ? 1.18 : isLow ? 1.48 : 1.36;
+      const sideRoll = this.diveDir * rollAngle * d;
+      this.glbPivot.position.y = lerp(this.glbPivot.position.y, vy + (isHigh ? 0.25 * d : 0.08 * d), dt * 18);
+      bones.hips.position.y = lerp(bones.hips.position.y, isHigh ? hipBaseY * 1.02 : hipBaseY * 0.66, dt * 18);
+      bones.hips.rotation.set(0, 0, lerp(bones.hips.rotation.z, sideRoll, dt * 18));
+      bones.spine.rotation.set(-0.08 * d, 0, this.diveDir * 0.18 * d);
+      bones.head.rotation.set(-0.14 * d, 0, -this.diveDir * 0.22 * d);
+      // Reach arms strongly overhead & out toward the diving side!
+      bones.leftUpperArm.rotation.set(-2.45 * d, 0, -0.22 - this.diveDir * 0.2);
+      bones.rightUpperArm.rotation.set(-2.45 * d, 0, 0.22 - this.diveDir * 0.2);
+      bones.leftForearm.rotation.set(0, -0.15, 0);
+      bones.rightForearm.rotation.set(0, 0.15, 0);
+      bones.leftThigh.rotation.set(0.22 * d, 0, -0.14);
+      bones.rightThigh.rotation.set(-0.18 * d, 0, 0.14);
+      bones.leftShin.rotation.x = isHigh ? 0.35 * d : 0.22 * d;
+      bones.rightShin.rotation.x = isHigh ? 0.28 * d : 0.22 * d;
       return;
     }
 

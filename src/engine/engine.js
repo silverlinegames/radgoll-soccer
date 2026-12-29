@@ -1209,21 +1209,26 @@ export class RagdollSoccerEngine {
         }
         this._lastSprintTap = this.simTime;
       }
-      // FC 27 Goalkeeper 5-direction manual dive with arrows inside own box!
+      // FC 27 Goalkeeper manual dive with arrows inside own box!
       if (p.isKeeper && this.isPlayerInOwnBox(p)) {
         if (code === 'ArrowLeft' && !e.repeat) {
-          this.gkAim = { x: -1, y: this.keys.has('ArrowUp') ? 1 : -1 };
+          this.gkAim = { x: -1, y: (this.keys.has('ArrowUp') || this.keys.has('KeyW')) ? 1 : -1 };
           const ay = this.gkAim.y;
           this._mpDispatch('gkDive', () => this.doKeeperDive(p, -1, ay, true), { x: -1, y: ay });
         }
         if (code === 'ArrowRight' && !e.repeat) {
-          this.gkAim = { x: 1, y: this.keys.has('ArrowUp') ? 1 : -1 };
+          this.gkAim = { x: 1, y: (this.keys.has('ArrowUp') || this.keys.has('KeyW')) ? 1 : -1 };
           const ay = this.gkAim.y;
           this._mpDispatch('gkDive', () => this.doKeeperDive(p, 1, ay, true), { x: 1, y: ay });
         }
         if (code === 'ArrowDown' && !e.repeat) {
           this.gkAim = { x: 0, y: -1 };
           this._mpDispatch('gkDive', () => this.doKeeperDive(p, 0, -1, true), { x: 0, y: -1 });
+        }
+        if (code === 'ArrowUp' && !e.repeat && (this.keys.has('ArrowLeft') || this.keys.has('ArrowRight'))) {
+          const sx = this.keys.has('ArrowLeft') ? -1 : 1;
+          this.gkAim = { x: sx, y: 1 };
+          this._mpDispatch('gkDive', () => this.doKeeperDive(p, sx, 1, true), { x: sx, y: 1 });
         }
       }
       // Slide tackle strictly on explicit X tap (or GK crouch spread inside box)
@@ -1516,14 +1521,15 @@ export class RagdollSoccerEngine {
       }
 
       if (ltHeld) {
-        if (lsMag > 0.28) {
-          // 5 directions: Up-Left, Up-Right, Down, Down-Left, Down-Right
+        if (lsMag > 0.25) {
           if (Math.abs(lx) <= 0.34 && ly > 0.28) {
             this.gkAim = { x: 0, y: -1 }; // Abajo
+          } else if (Math.abs(lx) <= 0.34 && ly < -0.28) {
+            this.gkAim = { x: 0, y: 1 }; // Arriba centro
           } else {
             this.gkAim = {
               x: lx < 0 ? -1 : 1,
-              y: ly < -0.22 ? 1 : -1, // Arriba vs Abajo
+              y: ly < -0.2 ? 1 : -1, // Arriba Izq/Der vs Abajo Izq/Der
             };
           }
         } else {
@@ -1735,16 +1741,33 @@ export class RagdollSoccerEngine {
     if (p.isRagdoll || p.diveTimer > 0) return;
     const speed = this.config.player.gkDiveSpeed || 34;
 
+    // Lock keeper facing squarely toward the incoming play/ball — NEVER spin/turn around when diving!
+    const faceYaw = Math.atan2(this.ball.pos.x - p.pos.x, this.ball.pos.z - p.pos.z);
+    p.yaw = faceYaw;
+    p.targetYaw = faceYaw;
+
     // Straight "abajo" dive/smother right at low shots in front of keeper!
     if (sideSign === 0 && heightSign < 0) {
       const fwd = p.getForwardVector(this._tmpV1);
       p.vel.x = fwd.x * 16;
       p.vel.z = fwd.z * 16;
-      p.vel.y = 1.8;
+      p.vel.y = 2.0;
       p.onGround = false;
       p.isGkSpread = true;
       p.gkCatchWindow = tryCatch ? 0.55 : 0;
-      p.triggerDive(Math.sign(this.ball.pos.z - p.pos.z) || 1);
+      p.triggerDive(0, -1);
+      sound.playSlide();
+      return;
+    }
+
+    // Straight "arriba" high leap without lateral offset
+    if (sideSign === 0 && heightSign > 0) {
+      p.vel.x *= 0.25;
+      p.vel.z *= 0.25;
+      p.vel.y = 16.8;
+      p.onGround = false;
+      p.gkCatchWindow = tryCatch ? 0.65 : 0;
+      p.triggerDive(0, 1);
       sound.playSlide();
       return;
     }
@@ -1752,23 +1775,32 @@ export class RagdollSoccerEngine {
     const move = this.getHumanMoveDir(p);
     let diveDir;
     if (sideSign !== null && sideSign !== 0) {
-      // Explicit camera/facing lateral dive: Left Stick Left (-1) -> player's screen-left, Right (+1) -> screen-right!
-      const fwd = p.isHuman ? this.getAimDirection(p) : p.getForwardVector(this._tmpV1);
-      const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+      // Lateral dive perpendicular to view/goal plane (Left = screen-left, Right = screen-right!)
+      const refFwd = (p.isHuman && this.settings.cameraMode === 'follow')
+        ? new THREE.Vector3(Math.sin(this.camYaw), 0, Math.cos(this.camYaw)).normalize()
+        : new THREE.Vector3(Math.sin(faceYaw), 0, Math.cos(faceYaw)).normalize();
+      const right = new THREE.Vector3(-refFwd.z, 0, refFwd.x);
       diveDir = right.multiplyScalar(sideSign).normalize();
     } else if (move.lengthSq() > 0.05) {
       diveDir = move.clone().normalize();
     } else {
       diveDir = new THREE.Vector3(0, 0, Math.sign(this.ball.pos.z - p.pos.z) || 1);
     }
-    p.vel.x = diveDir.x * speed;
-    p.vel.z = diveDir.z * speed;
-    // High dive (heightSign > 0) leaps up cleanly; low dive (heightSign < 0) dives flat along the turf!
-    p.vel.y = heightSign < 0 ? 2.4 : heightSign > 0 ? 9.6 : 6.4;
+
+    const isHigh = heightSign > 0;
+    const isLow = heightSign < 0;
+    const latSpeed = isHigh ? speed * 1.05 : speed;
+    p.vel.x = diveDir.x * latSpeed;
+    p.vel.z = diveDir.z * latSpeed;
+    // High dive (Up-Left / Up-Right) launches genuinely upward to reach top-90 corners!
+    p.vel.y = isLow ? 3.2 : isHigh ? 16.5 : 9.2;
     p.onGround = false;
-    p.gkCatchWindow = tryCatch ? 0.52 : 0;
-    const localSide = Math.sign(diveDir.z * Math.cos(p.yaw) - diveDir.x * Math.sin(p.yaw)) || 1;
-    p.triggerDive(localSide);
+    p.gkCatchWindow = tryCatch ? (isHigh ? 0.72 : 0.56) : 0;
+
+    // Exact model-space left(+X)/right(-X) body roll sign: hips.rotation.z < 0 leans toward +X (model left)!
+    const dotLeft = diveDir.x * Math.cos(p.yaw) - diveDir.z * Math.sin(p.yaw);
+    const tiltSign = dotLeft >= 0 ? -1 : 1;
+    p.triggerDive(tiltSign, heightSign);
     sound.playSlide();
   }
 
@@ -2980,8 +3012,12 @@ export class RagdollSoccerEngine {
         this.aimLateralInput = THREE.MathUtils.lerp(this.aimLateralInput, lat, Math.min(1, dt * 10));
 
         // TRUE FIFA 22 PRO CAMERA DIRECTION & AUTO-FOLLOW:
-        // Character turns smoothly into movement direction (never snaps backward!).
-        if (moveDir.lengthSq() > 0.04 && !p.isCharging) {
+        // Goalkeepers inside box keep facing the ball (never spin sideways while strafing or diving!).
+        if (p.diveTimer > 0) {
+          p.targetYaw = p.yaw;
+        } else if (p.isKeeper && this.isPlayerInOwnBox(p) && this.ballCarrier !== p && !yHeld) {
+          p.targetYaw = Math.atan2(this.ball.pos.x - p.pos.x, this.ball.pos.z - p.pos.z);
+        } else if (moveDir.lengthSq() > 0.04 && !p.isCharging) {
           p.targetYaw = Math.atan2(moveDir.x, moveDir.z);
         } else if (this.settings.cameraMode === 'follow' && p.isCharging) {
           if (p.kickShotType === 'powerShot') {
@@ -3062,31 +3098,8 @@ export class RagdollSoccerEngine {
       }
     }
 
-    if (this.humanPlayer?.isCharging && this.settings.showTrajectory && this.phase === 'playing') {
-      const { vel, spin, inSweet, targetPoint } = this.computeKickVector(
-        this.humanPlayer,
-        this.humanPlayer.kickCharge,
-        this.humanPlayer.kickIsLob,
-        this.humanPlayer.kickCurve,
-        this.humanPlayer.kickHeightAdjust
-      );
-      this.lastAimPoint = targetPoint || null;
-      this.particles.updateTrajectory(
-        true,
-        this.ball.pos.clone(),
-        vel,
-        spin,
-        this.config.physics.gravity,
-        this.config.ball.magnusStrength,
-        { quad: this.config.ball.airDragQuad, lin: this.config.ball.airDragLin, spinDrag: this.config.ball.spinDrag },
-        inSweet,
-        this.humanPlayer.kickShotType === 'finesse' || Math.abs(this.humanPlayer.kickCurve) > 0.18
-      );
-    } else {
-      this.lastAimPoint = null;
-      this.particles.updateTrajectory(false, this.ball.pos, this.ball.vel, this.ball.spin, this.config.physics.gravity, this.config.ball.magnusStrength, { quad: this.config.ball.airDragQuad, lin: this.config.ball.airDragLin, spinDrag: this.config.ball.spinDrag });
-    }
-
+    this.lastAimPoint = null;
+    this.particles.updateTrajectory();
     this.particles.updateTrail(this.ball.pos, this.ball.vel, this.ball.spin, dt);
   }
 
@@ -3134,6 +3147,25 @@ export class RagdollSoccerEngine {
         this.particles.emit(p.pos, 2, { color: ['#4ade80', '#927248'], speed: 3.2, upSpeed: 2.2, size: 0.12 });
       }
       if (p.slideTimer <= 0) p.isSliding = false;
+      this.clampPlayerToArena(p);
+      return;
+    }
+
+    // Pure Goalkeeper dive arc: preserve launch trajectory & keep facing fixed without spinning!
+    if (p.diveTimer > 0) {
+      p.vel.y += gravity * dt;
+      p.pos.addScaledVector(p.vel, dt);
+      if (p.pos.y <= 0) {
+        p.pos.y = 0;
+        p.vel.y = 0;
+        p.onGround = true;
+        p.vel.x *= Math.pow(0.05, dt);
+        p.vel.z *= Math.pow(0.05, dt);
+      } else {
+        p.onGround = false;
+        p.vel.x *= Math.pow(0.84, dt);
+        p.vel.z *= Math.pow(0.84, dt);
+      }
       this.clampPlayerToArena(p);
       return;
     }
@@ -3268,8 +3300,10 @@ export class RagdollSoccerEngine {
       return;
     }
 
-    // Goalkeeper save / catch!
-    if (p.isKeeper && this.ballCarrier !== p && horizDist < (this.config.player.gkSaveReach || 4.0) && dy < 4.2 && ballSpd > 8) {
+    // Goalkeeper save / catch! (Expanded vertical reach when diving upward for top-corner shots!)
+    const gkReach = (this.config.player.gkSaveReach || 4.0) + (p.diveTimer > 0 ? 0.85 : 0);
+    const gkHeightReach = p.diveTimer > 0 && (p.diveHeight || 0) > 0 ? 5.8 : 4.2;
+    if (p.isKeeper && this.ballCarrier !== p && horizDist < gkReach && dy > -1.2 && dy < gkHeightReach && ballSpd > 8) {
       const wasOppShot = this.lastTouchPlayer && this.lastTouchPlayer.team !== p.team;
       // If GK pressed A (catch window active), cleanly CATCH the ball!
       if ((p.gkCatchWindow || 0) > 0) {

@@ -564,7 +564,6 @@ export default function LobbyOverlay({
                   </div>
                 </div>
                 {[
-                  { key: 'showTrajectory', label: t.showTraj, val: settings.showTrajectory !== false },
                   { key: 'showNames', label: t.showNames, val: settings.showNames !== false },
                   { key: 'showRadar', label: t.showRadar, val: settings.showRadar !== false },
                   { key: 'showGkUi', label: t.showGkUi, val: settings.showGkUi !== false },
