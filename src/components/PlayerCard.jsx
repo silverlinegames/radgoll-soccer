@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { renderGlbPortrait } from '../engine/playerPortrait';
+import { assetPath } from '../engine/assetPath';
 
 /**
  * Authentic FC 27 Card Renderer with chest-up REAL 3D jugador2.glb portrait
@@ -74,7 +75,7 @@ export default function PlayerCard({
   const statVal =
     size === 'xs' ? 'text-[6px]' : size === 'sm' ? 'text-[7px]' : size === 'lg' ? 'text-sm' : 'text-[10px]';
 
-  const cardSrc = card?.image || `/cards/${card?.id || 'bronze_geom'}.png`;
+  const cardSrc = assetPath(card?.image || `/cards/${card?.id || 'bronze_geom'}.png`);
 
   return (
     <div

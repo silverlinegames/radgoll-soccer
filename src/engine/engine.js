@@ -12,6 +12,7 @@ import { RagdollPlayer } from './ragdoll';
 import { ParticleSystem } from './particles';
 import { sound } from './sound';
 import { loadJugadorGLB } from './glbRig';
+import { assetPath } from './assetPath';
 
 const _segAb = new THREE.Vector3();
 const _segAp = new THREE.Vector3();
@@ -177,7 +178,7 @@ export class RagdollSoccerEngine {
     const ballR = this.config.ball.radius;
     const ballTexFallback = createSoccerBallTexture();
     const ballLoader = new THREE.TextureLoader();
-    const officialBallTex = ballLoader.load('/textures/official_ball.jpg');
+    const officialBallTex = ballLoader.load(assetPath('/textures/official_ball.jpg'));
     officialBallTex.colorSpace = THREE.SRGBColorSpace;
     officialBallTex.anisotropy = 8;
     this.ballMesh = new THREE.Mesh(

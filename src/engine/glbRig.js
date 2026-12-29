@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { assetPath } from './assetPath';
 
 function smoothstep(edge0, edge1, x) {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -200,12 +201,12 @@ export function loadJugadorGLB() {
         resolve(cachedData);
     };
     loader.load(
-      '/models/jugador2.glb',
+      assetPath('/models/jugador2.glb'),
       onLoaded,
       undefined,
       () => {
         // Fallback to jugador.glb if jugador2.glb fails to load
-        loader.load('/models/jugador.glb', onLoaded, undefined, reject);
+        loader.load(assetPath('/models/jugador.glb'), onLoaded, undefined, reject);
       }
     );
   });

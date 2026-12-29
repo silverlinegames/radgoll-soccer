@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { assetPath } from './assetPath';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import {
   createNetTexture,
@@ -338,7 +339,7 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
   const texLoader = new THREE.TextureLoader();
 
   // 1. PHOTOREALISTIC STARRY NIGHT SKY DOME (Nano Banana Clouds + Procedural Pinpoint Stars + Crescent Moon!)
-  const skyTex = texLoader.load('/textures/sky_fc_night.jpg');
+  const skyTex = texLoader.load(assetPath('/textures/sky_fc_night.jpg'));
   skyTex.colorSpace = THREE.SRGBColorSpace;
   const skyGeo = new THREE.SphereGeometry(780, 48, 32);
   const skyMat = createStarrySkyMaterial(skyTex);
@@ -380,14 +381,14 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
 
   // Load Nano Banana PBR concrete facade + normal map!
   const maxAniso = renderer?.capabilities?.getMaxAnisotropy?.() || 16;
-  const facadeTex = texLoader.load('/textures/concrete_facade.jpg');
+  const facadeTex = texLoader.load(assetPath('/textures/concrete_facade.jpg'));
   facadeTex.colorSpace = THREE.SRGBColorSpace;
   facadeTex.wrapS = THREE.RepeatWrapping;
   facadeTex.wrapT = THREE.RepeatWrapping;
   facadeTex.repeat.set(6, 2);
   facadeTex.anisotropy = Math.min(12, maxAniso);
 
-  const facadeNormal = texLoader.load('/textures/concrete_pbr_normal.jpg');
+  const facadeNormal = texLoader.load(assetPath('/textures/concrete_pbr_normal.jpg'));
   facadeNormal.wrapS = THREE.RepeatWrapping;
   facadeNormal.wrapT = THREE.RepeatWrapping;
   facadeNormal.repeat.set(6, 2);
@@ -450,21 +451,21 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
   }
 
   // 2. FULL PBR GRASS TURF (Nano Banana Albedo + Normal + Roughness) + 3D SHORT BLADES!
-  const grassAlbedo = texLoader.load('/textures/grass_pbr_albedo.jpg');
+  const grassAlbedo = texLoader.load(assetPath('/textures/grass_pbr_albedo.jpg'));
   grassAlbedo.colorSpace = THREE.SRGBColorSpace;
   grassAlbedo.wrapS = THREE.RepeatWrapping;
   grassAlbedo.wrapT = THREE.RepeatWrapping;
   grassAlbedo.repeat.set(22, 14);
   grassAlbedo.anisotropy = maxAniso;
 
-  const grassNormal = texLoader.load('/textures/grass_pbr_normal.jpg');
+  const grassNormal = texLoader.load(assetPath('/textures/grass_pbr_normal.jpg'));
   grassNormal.wrapS = THREE.RepeatWrapping;
   grassNormal.wrapT = THREE.RepeatWrapping;
   grassNormal.repeat.set(22, 14);
   grassNormal.anisotropy = maxAniso;
 
   // Seamless tiling with low repeat variance so mowing lines look organic
-  const grassRoughness = texLoader.load('/textures/grass_pbr_roughness.jpg');
+  const grassRoughness = texLoader.load(assetPath('/textures/grass_pbr_roughness.jpg'));
   grassRoughness.wrapS = THREE.RepeatWrapping;
   grassRoughness.wrapT = THREE.RepeatWrapping;
   grassRoughness.repeat.set(16, 10);
@@ -719,7 +720,7 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
   });
 
   // 4. NANO BANANA LED PERIMETER BOARDS
-  const ledTexBase = texLoader.load('/textures/adboard_led.jpg');
+  const ledTexBase = texLoader.load(assetPath('/textures/adboard_led.jpg'));
   ledTexBase.colorSpace = THREE.SRGBColorSpace;
   ledTexBase.wrapS = THREE.RepeatWrapping;
   ledTexBase.wrapT = THREE.ClampToEdgeWrapping;

@@ -20,6 +20,7 @@ import {
 import LockerPanel from './LockerPanel';
 import StorePanel from './StorePanel';
 import PlayerCard from './PlayerCard';
+import { assetPath } from '../engine/assetPath';
 import GlbAvatar from './GlbAvatar';
 import { getKitAppearance } from '../engine/playerPortrait';
 import { computePlayerAttributes } from '../engine/progression';
@@ -364,7 +365,7 @@ export default function LobbyOverlay({
                     <span>{settings.mode === 'practice' ? 'PR' : settings.mode.toUpperCase()}</span>
                   </div>
                   <div className="h-14 w-14 overflow-hidden rounded-full border-2 border-slate-800/80 shadow-lg transition-transform group-hover:rotate-12">
-                    <img src="/textures/official_ball.jpg" alt="ball" className="h-full w-full object-cover scale-125" />
+                    <img src={assetPath('/textures/official_ball.jpg')} alt="ball" className="h-full w-full object-cover scale-125" />
                   </div>
                 </div>
               </button>
