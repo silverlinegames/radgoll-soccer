@@ -896,10 +896,10 @@ export class RagdollPlayer {
       bones.leftThigh.rotation.set(0.03, 0, -0.06);
       bones.leftShin.rotation.x = 0.06;
       if (bones.leftFoot) bones.leftFoot.rotation.x = -0.03;
-      // Right leg lifted cleanly onto the top of the 0.40-radius soccer ball
-      bones.rightThigh.rotation.set(-1.46, 0, 0.06);
-      bones.rightShin.rotation.x = 0.92;
-      if (bones.rightFoot) bones.rightFoot.rotation.x = 0.24;
+      // Right leg lifted cleanly onto the top of the 0.57-radius soccer ball
+      bones.rightThigh.rotation.set(-1.55, 0, 0.06);
+      bones.rightShin.rotation.x = 0.68;
+      if (bones.rightFoot) bones.rightFoot.rotation.x = 0.16;
       // Relaxed confident athletic arms
       bones.leftUpperArm.rotation.set(0.04, 0, lAZ(-1.22 + breathe));
       bones.rightUpperArm.rotation.set(-0.08, 0, rAZ(1.18 - breathe));

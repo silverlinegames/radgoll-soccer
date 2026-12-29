@@ -21,7 +21,7 @@
     "maxFrameDt": 0.05
   },
   "ball": {
-    "radius": 0.38,
+    "radius": 0.57,
     "mass": 0.43,
     "restitution": 0.56,
     "groundFriction": 0.995,

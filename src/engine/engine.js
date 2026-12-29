@@ -716,14 +716,14 @@ export class RagdollSoccerEngine {
     this.pedestalGroup = ped;
 
     // Official match ball directly under the hero's lifted right foot!
-    const ballR = this.config.ball.radius * 1.05;
+    const ballR = this.config.ball.radius;
     const lBall = new THREE.Mesh(
       new THREE.SphereGeometry(ballR, 32, 24),
       this.ballMesh.material
     );
     lBall.castShadow = true;
     lBall.receiveShadow = true;
-    lBall.position.set(23.32, ballR + 0.01, 26.98);
+    lBall.position.set(23.26, ballR + 0.01, 27.17);
     this.scene.add(lBall);
     this.lobbyBall = lBall;
   }
@@ -3592,11 +3592,11 @@ export class RagdollSoccerEngine {
         const right = this._tmpV2.set(-fwd.z, 0, fwd.x);
         const moveSpd = Math.hypot(c.vel.x, c.vel.z);
         // AUTHENTIC FIFA FOOTFALL DRIBBLE TOUCHES:
-        // Ball rolls crisply ahead of alternating feet (calibrated to jugador3.glb & 0.38u ball!)
+        // Ball rolls crisply ahead of alternating feet (calibrated to jugador3.glb & 0.57u ball!)
         const touchPulse = moveSpd > 1.8
           ? Math.abs(Math.sin(c.stridePhase * (c.isAgileDribble ? 1.24 : 1.0))) * (c.isSprinting ? 0.78 : c.isAgileDribble ? 0.2 : 0.38)
           : 0;
-        let fwdOff = (c.isShielding ? 1.38 : c.isAgileDribble ? 1.48 : c.isSprinting ? 2.02 : 1.72) + touchPulse;
+        let fwdOff = (c.isShielding ? 1.58 : c.isAgileDribble ? 1.68 : c.isSprinting ? 2.22 : 1.92) + touchPulse;
         let sideOff = moveSpd > 1.8
           ? Math.sin(c.stridePhase * (c.isAgileDribble ? 1.24 : 1.0)) * (c.isAgileDribble ? 0.38 : c.isShielding ? 0.14 : 0.24)
           : 0.08;
