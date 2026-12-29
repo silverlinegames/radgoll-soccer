@@ -255,6 +255,9 @@ export class RagdollSoccerEngine {
   updateSettings(partial) {
     const prevTeam = this.settings.team;
     this.settings = { ...this.settings, ...partial };
+    if (partial.playerName && this.humanPlayer) {
+      this.humanPlayer.name = partial.playerName.trim() || this.humanPlayer.name;
+    }
     if (this.phase === 'lobby' && partial.team && partial.team !== prevTeam) {
       this.spawnLobbyHero();
     }
@@ -3677,6 +3680,15 @@ export class RagdollSoccerEngine {
     this.lastGoalInfo = {
       team: scoringTeam,
       scorerName: scorer ? scorer.name : scoringTeam.toUpperCase(),
+      scorerIsHuman: !!scorer?.isHuman,
+      scorerTeam: scorer?.team || scoringTeam,
+      scorerIsKeeper: !!scorer?.isKeeper,
+      scorerNumber: scorer?.number || 9,
+      scorerRole: scorer?.isKeeper
+        ? (this.settings.lang === 'es' ? 'POR' : 'GK')
+        : (this.settings.position === 'left' ? (this.settings.lang === 'es' ? 'EI' : 'LW')
+          : this.settings.position === 'right' ? (this.settings.lang === 'es' ? 'ED' : 'RW')
+          : (this.settings.lang === 'es' ? 'DC' : 'ST')),
       isOwnGoal,
       speedKmh: Math.min(185, Math.max(48, this.lastShotSpeed || Math.round(this.ball.vel.length() * 1.6))),
     };
@@ -4395,6 +4407,8 @@ export class RagdollSoccerEngine {
       isHumanKeeper: !!p?.isKeeper,
       playerName: p?.name || this.settings.playerName,
       playerTeam: p?.team || this.settings.team,
+      playerNumber: p?.number || 9,
+      modeLabel: (this.settings.mode || '8v8').toUpperCase(),
       positionShort: this.settings.lang === 'es' ? posObj.shortEs : posObj.shortEn,
       score: { ...this.score },
       matchMinute,

@@ -260,7 +260,7 @@ export default function LobbyOverlay({
                   className="h-6 w-6 rounded-full border border-cyan-300/60"
                 />
                 <span className="text-xs font-bold tracking-wide text-white">
-                  {activeAccount ? activeAccount.username : (settings.playerName || 'PRO_PLAYER99')}
+                  {settings.playerName?.trim() || activeAccount?.username || 'PRO_PLAYER99'}
                 </span>
               </button>
               <button
@@ -431,7 +431,7 @@ export default function LobbyOverlay({
                   card={attr.card}
                   ovr={attr.ovr}
                   position={posShort}
-                  name={(settings.playerName || 'PRO').slice(0, 8)}
+                  name={(settings.playerName?.trim() || activeAccount?.username || 'Jugador10').slice(0, 14)}
                   stats={attr.stats}
                   team={kit.team}
                   isKeeper={kit.isKeeper}

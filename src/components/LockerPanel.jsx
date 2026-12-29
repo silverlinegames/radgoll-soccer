@@ -177,7 +177,7 @@ export default function LockerPanel({
             card={attr.card}
             ovr={attr.ovr}
             position={posShort}
-            name={(settings.playerName || 'RAGDOLL').slice(0, 12)}
+            name={(settings.playerName?.trim() || profile?.displayName?.trim() || 'Jugador10').slice(0, 14)}
             stats={attr.stats}
             team={kit.team}
             isKeeper={kit.isKeeper}
@@ -327,7 +327,7 @@ export default function LockerPanel({
                         card={card}
                         ovr={attr.ovr}
                         position={posShort}
-                        name={(settings.playerName || 'PRO').slice(0, 8)}
+                        name={(settings.playerName?.trim() || profile?.displayName?.trim() || 'Jugador10').slice(0, 12)}
                         stats={attr.stats}
                         team={kit.team}
                         isKeeper={kit.isKeeper}
@@ -424,7 +424,7 @@ export default function LockerPanel({
               card={attr.card}
               ovr={attr.ovr}
               position={posShort}
-              name={settings.playerName || 'RAGDOLL'}
+              name={(settings.playerName?.trim() || profile?.displayName?.trim() || 'Jugador10').slice(0, 14)}
               stats={attr.stats}
               team={kit.team}
               isKeeper={kit.isKeeper}

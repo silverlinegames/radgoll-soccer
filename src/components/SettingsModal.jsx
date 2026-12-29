@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { X, Globe, Eye, Compass, MousePointer, Radar, Shield, Zap, Check } from 'lucide-react';
+import { X, Globe, Eye, Compass, MousePointer, Radar, Shield, Zap, Check, User } from 'lucide-react';
 
 export default function SettingsModal({ open, onClose, settings, updateSettings, t }) {
   if (!open) return null;
@@ -31,6 +31,22 @@ export default function SettingsModal({ open, onClose, settings, updateSettings,
         </div>
 
         <div className="space-y-2.5">
+          {/* Custom Player Name */}
+          <div className="rounded-lg border border-white/10 bg-[#070c17]/75 p-3">
+            <label className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-white/85">
+              <User className="h-3.5 w-3.5 text-[#1ce5b0]" />
+              {isEs ? 'Nombre en Carta y Partido' : 'Card & Match Name'}
+            </label>
+            <input
+              type="text"
+              maxLength={16}
+              value={settings.playerName || ''}
+              onChange={(e) => updateSettings({ playerName: e.target.value })}
+              placeholder={isEs ? 'Tu nombre...' : 'Your name...'}
+              className="w-full rounded-md border border-white/15 bg-black/45 px-2.5 py-1.5 text-xs font-bold tracking-wide text-white outline-none focus:border-[#1ce5b0]"
+            />
+          </div>
+
           {/* Sensitivity */}
           <div className="rounded-lg border border-white/10 bg-[#070c17]/75 p-3">
             <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-white/85">

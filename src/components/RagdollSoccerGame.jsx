@@ -59,12 +59,27 @@ export default function RagdollSoccerGame() {
         profileRef.current = merged;
         setActiveAccount(db[activeId]);
         setProfile(merged);
+        const resolvedName = (merged.displayName || db[activeId].username || '').trim();
+        if (resolvedName) {
+          setSettings((prev) => {
+            const next = { ...prev, playerName: resolvedName };
+            engineRef.current?.updateSettings(next);
+            return next;
+          });
+        }
         return;
       }
     }
     const loaded = loadProfile();
     profileRef.current = loaded;
     setProfile(loaded);
+    if (loaded.displayName) {
+      setSettings((prev) => {
+        const next = { ...prev, playerName: loaded.displayName };
+        engineRef.current?.updateSettings(next);
+        return next;
+      });
+    }
   }, []);
 
   const updateProfile = useCallback((next) => {
@@ -102,6 +117,14 @@ export default function RagdollSoccerGame() {
       const merged = { ...DEFAULT_PROFILE, ...acc.profile };
       profileRef.current = merged;
       setProfile(merged);
+      const resolvedName = (merged.displayName || acc.username || '').trim();
+      if (resolvedName) {
+        setSettings((prev) => {
+          const next = { ...prev, playerName: resolvedName };
+          engineRef.current?.updateSettings(next);
+          return next;
+        });
+      }
     }
   }, []);
 
@@ -256,6 +279,15 @@ export default function RagdollSoccerGame() {
   }, [settings.mode]);
 
   const updateSettings = (partial) => {
+    if (typeof partial.playerName === 'string') {
+      const cleanName = partial.playerName;
+      setProfile((prev) => {
+        const nextProf = { ...prev, displayName: cleanName };
+        profileRef.current = nextProf;
+        persistProfileToActiveAccount(nextProf);
+        return nextProf;
+      });
+    }
     setSettings((prev) => {
       const next = { ...prev, ...partial };
       engineRef.current?.updateSettings(next);
@@ -271,10 +303,17 @@ export default function RagdollSoccerGame() {
     });
   };
 
+  const effectivePlayerName = (
+    settings.playerName?.trim() ||
+    profile?.displayName?.trim() ||
+    activeAccount?.username?.trim() ||
+    'Jugador10'
+  );
+
   const handleStartMatch = (overrides = {}) => {
     matchCountersRef.current = { goals: 0, assists: 0, saves: 0, passes: 0, tackles: 0, shotsOnTarget: 0, maxShot: 0 };
     setLastReward(null);
-    const merged = { ...settings, ...overrides };
+    const merged = { ...settings, playerName: effectivePlayerName, ...overrides };
     if (Object.keys(overrides).length > 0) setSettings(merged);
     engineRef.current?.setLockerState?.({ studioMode: false, equipped: profile.equipped });
     engineRef.current?.startMatch(merged);
@@ -329,7 +368,7 @@ export default function RagdollSoccerGame() {
   }, []);
 
   const getLocalPlayerDescriptor = () => ({
-    name: settings.playerName?.trim() || profile?.username || 'Jugador10',
+    name: effectivePlayerName,
     equipped: profile?.equipped || {},
     skinTone: settings.skinTone,
     hairStyle: settings.hairStyle,
@@ -398,7 +437,9 @@ export default function RagdollSoccerGame() {
       ) : (
         <GameHud
           hud={hud}
-          settings={settings}
+          settings={{ ...settings, playerName: effectivePlayerName }}
+          profile={profile}
+          activeAccount={activeAccount}
           lastReward={lastReward}
           muted={muted}
           onToggleMute={handleToggleMute}
