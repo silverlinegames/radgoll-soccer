@@ -3165,17 +3165,20 @@ export class RagdollSoccerEngine {
     const chargeSlow = p.isCharging ? (p.kickShotType === 'powerShot' ? 0.42 : 0.68) : 1;
     const maxSpd = baseSpd * (p.isHuman ? 1 : diffObj.speedMult) * chargeSlow;
 
-    // HyperMotion inertia: sharp 180° reversal slows momentarily with real weight (Agile Dribble cuts sharper!)
-    let turnPenalty = 1;
+    // Fluid HyperMotion responsiveness: snappy startup & crisp agile cuts without icy/stiff drag!
     const curSpd = Math.hypot(p.vel.x, p.vel.z);
-    if (moving && curSpd > 8) {
-      const dot = (p.vel.x * moveDir.x + p.vel.z * moveDir.z) / curSpd;
-      if (dot < -0.25) turnPenalty = p.isAgileDribble ? 0.85 : (cfg.inertiaTurnPenalty || 0.58);
+    let turnDot = 1;
+    if (moving && curSpd > 4.5) {
+      turnDot = (p.vel.x * moveDir.x + p.vel.z * moveDir.z) / curSpd;
     }
-
-    const rate = p.onGround ? (moving ? cfg.accel * turnPenalty * (p.isAgileDribble ? 1.35 : 1) : cfg.decel || 58) : cfg.airAccel;
-    p.vel.x = THREE.MathUtils.lerp(p.vel.x, moveDir.x * maxSpd, Math.min(1, rate * dt / Math.max(1, maxSpd)));
-    p.vel.z = THREE.MathUtils.lerp(p.vel.z, moveDir.z * maxSpd, Math.min(1, rate * dt / Math.max(1, maxSpd)));
+    const isSharpCut = moving && curSpd > 8 && turnDot < -0.15;
+    const groundRate = moving
+      ? (p.isAgileDribble ? 15.5 : isSharpCut ? 8.2 : p.explosiveTimer > 0 ? 14.0 : 10.6)
+      : (p.isJockeying || p.isAgileDribble ? 14.0 : 11.8);
+    const rate = p.onGround ? groundRate : 3.2;
+    const blend = 1 - Math.exp(-rate * dt);
+    p.vel.x = THREE.MathUtils.lerp(p.vel.x, moveDir.x * maxSpd, blend);
+    p.vel.z = THREE.MathUtils.lerp(p.vel.z, moveDir.z * maxSpd, blend);
 
     if (!p.onGround || p.vel.y > 0) p.vel.y += gravity * dt;
 
@@ -3186,10 +3189,18 @@ export class RagdollSoccerEngine {
       p.onGround = true;
     }
 
-    let diff = p.targetYaw - p.yaw;
+    // Carve yaw organically along actual velocity + desired heading so legs never skate sideways!
+    let desiredYaw = p.targetYaw;
+    if (moving && curSpd > 5.0 && !p.isCharging && !p.isJockeying && !p.isShielding) {
+      const vxNorm = p.vel.x / curSpd;
+      const vzNorm = p.vel.z / curSpd;
+      const velYaw = Math.atan2(vxNorm * 0.42 + moveDir.x * 0.58, vzNorm * 0.42 + moveDir.z * 0.58);
+      desiredYaw = velYaw;
+    }
+    let diff = desiredYaw - p.yaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    const yawRate = cfg.turnSpeed * (p.isAgileDribble ? 1.55 : this.ballCarrier === p ? 1.15 : 1.0);
+    const yawRate = (cfg.turnSpeed || 13.5) * (p.isAgileDribble ? 1.45 : this.ballCarrier === p ? 1.15 : 1.0);
     p.yaw += diff * (1 - Math.exp(-yawRate * dt));
 
     if (p.isHuman && moving && p.onGround && Math.hypot(p.vel.x, p.vel.z) > 4) {
@@ -3766,7 +3777,7 @@ export class RagdollSoccerEngine {
       return { moveDir: move, sprint };
     }
 
-    // GUARANTEED PASS when the HUMAN (or teammate) calls ¡PÁSALA! — ignores aiDecisionTimer!
+    // GUARANTEED PASS when the HUMAN (or open teammate) calls ¡PÁSALA!
     const caller = this.players.find((o) => o !== p && o.team === p.team && o.passCallTimer > 0);
     if ((this.ballCarrier === p || (distBall < 3.6 && !this.ballCarrier)) && caller && (caller.isHuman || p.aiDecisionTimer <= 0)) {
       const lead = caller.pos.clone().addScaledVector(caller.vel, 0.35);
@@ -3781,9 +3792,10 @@ export class RagdollSoccerEngine {
       if (this.ballCarrier === p) this.ballCarrier = null;
       p.kickLockTimer = 0.42;
       this.stealCooldown = 0.08;
-      this.lastTouchPlayer = p;
+      this.recordTouch(p, true);
       p.passAnimTimer = 0.24;
-      p.aiDecisionTimer = 0.65;
+      p.aiDecisionTimer = 0.55;
+      p.aiCarryTime = 0;
       caller.passCallTimer = 0;
       sound.playKick(0.55, false, passDist > 50);
       return { moveDir: move, sprint };
@@ -3799,6 +3811,168 @@ export class RagdollSoccerEngine {
     const carrierIsOpp = this.ballCarrier && this.ballCarrier.team !== p.team;
 
     p.aiDecisionTimer -= dt;
+    if (this.ballCarrier === p) p.aiCarryTime = (p.aiCarryTime || 0) + dt;
+    else p.aiCarryTime = 0;
+
+    if (this.ballCarrier === p || (isPrimaryChaser && distBall < 3.0 && !carrierIsOpp)) {
+      const oppGk = this.players.find((o) => o.team !== p.team && o.isKeeper);
+      const cornerZ = oppGk
+        ? (oppGk.pos.z >= 0 ? -this.config.pitch.goalWidth * 0.34 : this.config.pitch.goalWidth * 0.34)
+        : (Math.random() > 0.5 ? 1 : -1) * (this.config.pitch.goalWidth * 0.3);
+      const targetGoal = new THREE.Vector3(attackDir * halfL, 2.0, cornerZ);
+
+      // Find nearest pressing opponent + check whether direct shot lane is blocked
+      let oppDist = 999;
+      let nearestOpp = null;
+      let shotLaneBlocked = false;
+      const toGoalVec = targetGoal.clone().sub(this.ball.pos);
+      toGoalVec.y = 0;
+      const distGoal = Math.max(1, toGoalVec.length());
+      const goalDir = toGoalVec.clone().divideScalar(distGoal);
+
+      for (let i = 0; i < this._aiAllActive.length; i++) {
+        const o = this._aiAllActive[i];
+        if (o.team === p.team) continue;
+        const od = o.pos.distanceTo(p.pos);
+        if (od < oppDist) {
+          oppDist = od;
+          nearestOpp = o;
+        }
+        if (!o.isKeeper) {
+          const rel = o.pos.clone().sub(this.ball.pos);
+          rel.y = 0;
+          const proj = rel.dot(goalDir);
+          if (proj > 1.5 && proj < Math.min(distGoal - 3, 24)) {
+            const perp = rel.clone().addScaledVector(goalDir, -proj).length();
+            if (perp < 2.6) shotLaneBlocked = true;
+          }
+        }
+      }
+
+      // ALWAYS drive purposefully upfield toward goal & angle away from nearest defender!
+      const driveDir = goalDir.clone();
+      if (nearestOpp && oppDist < 17) {
+        const awayX = p.pos.x - nearestOpp.pos.x;
+        const awayZ = p.pos.z - nearestOpp.pos.z;
+        const awayLen = Math.max(0.5, Math.hypot(awayX, awayZ));
+        const avoidWeight = (17 - oppDist) / 17;
+        // Steer cleanly sideways/forward away from incoming tackle without turning backwards!
+        driveDir.z += (awayZ / awayLen) * avoidWeight * 0.95;
+        driveDir.x += Math.max(0, (awayX / awayLen) * attackDir) * attackDir * avoidWeight * 0.35;
+        driveDir.normalize();
+      }
+      move.copy(driveDir);
+      p.targetYaw = Math.atan2(move.x, move.z);
+      sprint = oppDist > 9.5 || distGoal > 48;
+
+      const alignedWithGoal = (targetGoal.x - p.pos.x) * attackDir > 3;
+      const decentAngle = Math.abs(p.pos.z) < 48 && (distGoal < 46 || Math.abs(p.pos.z) < 36);
+
+      if (p.aiDecisionTimer <= 0 && (this.ballCarrier === p || distBall < 3.0)) {
+        // 1. REALISTIC SMART SHOOTING (inside box on sight OR clean mid/long-range opportunity!)
+        const inBox = distGoal < 42 && alignedWithGoal && Math.abs(p.pos.z) < 42;
+        const goodMidShot = distGoal < 78 && alignedWithGoal && decentAngle && !shotLaneBlocked;
+        const wantShot =
+          (inBox && (!shotLaneBlocked || oppDist < 12) && Math.random() < 0.86) ||
+          (goodMidShot && Math.random() < (distGoal < 56 ? 0.62 : 0.44));
+
+        if (wantShot) {
+          const aimSpread = (1 - diffObj.shootAccuracy) * 4.2;
+          const shotTarget = new THREE.Vector3(
+            attackDir * halfL,
+            2.0,
+            THREE.MathUtils.clamp(cornerZ + (Math.random() - 0.5) * aimSpread, -this.config.pitch.goalWidth * 0.42, this.config.pitch.goalWidth * 0.42)
+          );
+          const aim = shotTarget.sub(this.ball.pos);
+          aim.y = 0;
+          const shotDist = Math.max(6, aim.length());
+          aim.divideScalar(shotDist);
+          const pwr = THREE.MathUtils.clamp(58 + shotDist * 0.34 + Math.random() * 14 * diffObj.speedMult, 58, 88);
+          const lift = shotDist > 52 ? 7.2 + Math.random() * 3.8 : 3.2 + Math.random() * 4.8;
+          this.ball.vel.set(aim.x * pwr, lift, aim.z * pwr);
+          this.ball.spin.set(9.5, (Math.random() - 0.5) * 16, 0);
+          if (this.ballCarrier === p) this.ballCarrier = null;
+          p.kickLockTimer = 0.38;
+          this.stealCooldown = 0.08;
+          this.recordTouch(p);
+          this.lastShotSpeed = Math.min(144, Math.round(this.ball.vel.length() * 1.6));
+          this.shotSpeedTimer = 2.4;
+          p.kickAnimTimer = 0.34;
+          p.aiDecisionTimer = 0.7 + Math.random() * 0.35;
+          p.aiCarryTime = 0;
+          sound.playKick(0.82, true, false);
+          return { moveDir: move, sprint };
+        }
+
+        // 2. PROGRESSIVE PASS (only when pressed OR spotting a genuinely better open forward run — never endless ping-pong!)
+        const minHoldMet = (p.aiCarryTime || 0) > 0.38;
+        const underPressure = oppDist < 13.5;
+        let bestTarget = null;
+        let bestScore = -999;
+
+        if (minHoldMet || underPressure) {
+          for (const mate of this.players) {
+            if (mate === p || mate.team !== p.team || mate.isKeeper || mate.isRagdoll) continue;
+            const d = mate.pos.distanceTo(p.pos);
+            if (d < 14 || d > 98) continue;
+            const adv = (mate.pos.x - p.pos.x) * attackDir;
+            // Avoid backwards ping-pong passes unless urgently pressed!
+            if (adv < -6 && oppDist >= 9.5) continue;
+
+            // Check passing lane & nearest defender to receiver
+            const passDir = mate.pos.clone().sub(p.pos).setY(0).normalize();
+            let lanePenalty = 0;
+            let nearDef = 99;
+            for (let k = 0; k < this._aiAllActive.length; k++) {
+              const o = this._aiAllActive[k];
+              if (o.team === p.team) continue;
+              const od = o.pos.distanceTo(mate.pos);
+              if (od < nearDef) nearDef = od;
+              const rel = o.pos.clone().sub(p.pos).setY(0);
+              const proj = rel.dot(passDir);
+              if (proj > 2 && proj < d - 3) {
+                const perp = rel.clone().addScaledVector(passDir, -proj).length();
+                if (perp < 4.5) lanePenalty += (4.5 - perp) * 3.5;
+              }
+            }
+            const goalBonus = (halfL - Math.abs(mate.pos.x)) < 48 && Math.abs(mate.pos.z) < 42 ? 12 : 0;
+            const score = adv * 0.85 + Math.min(26, nearDef) * 0.9 - Math.abs(d - 34) * 0.22 - lanePenalty + goalBonus + (mate.isHuman ? 7 : 0);
+            if (score > bestScore) {
+              bestScore = score;
+              bestTarget = mate;
+            }
+          }
+        }
+
+        const shouldPass = bestTarget && ((underPressure && bestScore > 8) || bestScore > 26);
+        if (shouldPass) {
+          const lead = bestTarget.pos.clone().addScaledVector(bestTarget.vel, 0.42);
+          lead.x += attackDir * 5.5;
+          const delta = lead.sub(this.ball.pos);
+          delta.y = 0;
+          const d = Math.max(8, delta.length());
+          const idealT = THREE.MathUtils.clamp(d / 46, 0.3, 1.05);
+          const solvedV = d / idealT + 0.5 * (this.config.ball.rollingDecel ?? 6.2) * idealT + 2.5;
+          this.ball.vel.copy(delta.divideScalar(d)).multiplyScalar(THREE.MathUtils.clamp(solvedV, 34, 68));
+          this.ball.vel.y = THREE.MathUtils.clamp(d * 0.03, 0.3, 2.2);
+          if (this.ballCarrier === p) this.ballCarrier = null;
+          p.kickLockTimer = 0.36;
+          this.stealCooldown = 0.08;
+          this.recordTouch(p, true);
+          p.passAnimTimer = 0.24;
+          p.aiDecisionTimer = 0.65 + Math.random() * 0.25;
+          p.aiCarryTime = 0;
+          sound.playKick(0.52, false, false);
+        } else if (oppDist < 10.5 && p.skillCooldown <= 0 && Math.random() < 0.45) {
+          // Beat the defender on the dribble instead of passing blindly!
+          this.doSkillMove(p, Math.random() < 0.5 ? 'croqueta' : 'elastico');
+          p.aiDecisionTimer = 0.55;
+        } else {
+          p.aiDecisionTimer = 0.26;
+        }
+      }
+      return { moveDir: move, sprint };
+    }
 
     if (isPrimaryChaser) {
       const toBall = new THREE.Vector3(this.ball.pos.x - p.pos.x, 0, this.ball.pos.z - p.pos.z);
@@ -3808,89 +3982,7 @@ export class RagdollSoccerEngine {
         p.targetYaw = Math.atan2(move.x, move.z);
         sprint = len > 7;
       }
-
-      if (this.ballCarrier === p || (distBall < 3.0 && !carrierIsOpp)) {
-        if (p.aiDecisionTimer <= 0) {
-          const distGoal = p.pos.distanceTo(oppGoal);
-          const alignedWithGoal = (oppGoal.x - p.pos.x) * attackDir > 0;
-          let oppDist = 99;
-          for (let i = 0; i < this._aiAllActive.length; i++) {
-            const o = this._aiAllActive[i];
-            if (o.team !== p.team) {
-              const od = o.pos.distanceTo(p.pos);
-              if (od < oppDist) oppDist = od;
-            }
-          }
-
-          // Shoot if in good scoring range!
-          if (distGoal < 68 && alignedWithGoal) {
-            const inaccuracy = (1 - diffObj.shootAccuracy) * 5.2;
-            const aim = oppGoal.clone().add(new THREE.Vector3(0, 0, (Math.random() - 0.5) * inaccuracy)).sub(this.ball.pos);
-            aim.y = 0;
-            aim.normalize();
-            const pwr = 54 + Math.random() * 20 * diffObj.speedMult;
-            this.ball.vel.copy(aim).multiplyScalar(pwr);
-            this.ball.vel.y = 4.4 + Math.random() * 5.8;
-            if (Math.random() < 0.55) this.ball.spin.set(8.5, (Math.random() - 0.5) * 18, 0);
-            if (this.ballCarrier === p) this.ballCarrier = null;
-            p.kickLockTimer = 0.36;
-            this.stealCooldown = 0.08;
-            this.lastTouchPlayer = p;
-            this.lastShotSpeed = Math.min(140, Math.round(this.ball.vel.length() * 1.6));
-            this.shotSpeedTimer = 2.4;
-            p.kickAnimTimer = 0.32;
-            p.aiDecisionTimer = 0.85 + Math.random() * 0.45;
-            sound.playKick(0.76, false, false);
-          } else if (oppDist < 22) {
-            // Smart pass under pressure!
-            let bestTarget = null;
-            let bestScore = -999;
-            for (const mate of this.players) {
-              if (mate === p || mate.team !== p.team || mate.isKeeper || mate.isRagdoll) continue;
-              const d = mate.pos.distanceTo(p.pos);
-              if (d < 12 || d > 95) continue;
-              const adv = (mate.pos.x - p.pos.x) * attackDir;
-              let nearDef = 99;
-              for (let k = 0; k < this._aiAllActive.length; k++) {
-                const o = this._aiAllActive[k];
-                if (o.team !== p.team) {
-                  const od = o.pos.distanceTo(mate.pos);
-                  if (od < nearDef) nearDef = od;
-                }
-              }
-              const score = adv * 0.65 + nearDef * 1.15 - Math.abs(d - 34) * 0.28 + (mate.isHuman ? 8 : 0);
-              if (score > bestScore) {
-                bestScore = score;
-                bestTarget = mate;
-              }
-            }
-            if (bestTarget && bestScore > 6) {
-              const lead = bestTarget.pos.clone().addScaledVector(bestTarget.vel, 0.45);
-              lead.x += attackDir * 5.0;
-              const delta = lead.sub(this.ball.pos);
-              delta.y = 0;
-              const d = Math.max(8, delta.length());
-              const idealT = THREE.MathUtils.clamp(d / 44, 0.32, 1.05);
-              const solvedV = d / idealT + 0.5 * (this.config.ball.rollingDecel ?? 6.2) * idealT + 2.0;
-              this.ball.vel.copy(delta.divideScalar(d)).multiplyScalar(THREE.MathUtils.clamp(solvedV, 32, 66));
-              this.ball.vel.y = THREE.MathUtils.clamp(d * 0.03, 0.3, 2.2);
-              if (this.ballCarrier === p) this.ballCarrier = null;
-              p.kickLockTimer = 0.36;
-              this.stealCooldown = 0.08;
-              this.lastTouchPlayer = p;
-              p.passAnimTimer = 0.24;
-              p.aiDecisionTimer = 0.9;
-              sound.playKick(0.5, false, false);
-            }
-          } else {
-            // Open space: drive dynamically straight toward opponent goal!
-            const toGoal = new THREE.Vector3(oppGoal.x - p.pos.x, 0, oppGoal.z - p.pos.z).normalize();
-            move.copy(toGoal);
-            p.targetYaw = Math.atan2(move.x, move.z);
-            sprint = true;
-          }
-        }
-      } else if (carrierIsOpp && distBall > 2.8 && distBall < 5.8 && Math.random() < diffObj.tackleChance * dt * 0.35) {
+      if (carrierIsOpp && distBall > 2.8 && distBall < 5.8 && Math.random() < diffObj.tackleChance * dt * 0.35) {
         this.doSlideTackle(p);
       }
       return { moveDir: move, sprint };
