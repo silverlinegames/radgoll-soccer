@@ -21,7 +21,7 @@
     "maxFrameDt": 0.05
   },
   "ball": {
-    "radius": 0.64,
+    "radius": 0.38,
     "mass": 0.43,
     "restitution": 0.56,
     "groundFriction": 0.995,
@@ -37,8 +37,8 @@
     "netDamping": 0.32
   },
   "player": {
-    "radius": 0.9,
-    "height": 4.1,
+    "radius": 0.95,
+    "height": 4.75,
     "walkSpeed": 15.6,
     "sprintSpeed": 26.8,
     "explosiveBurstMult": 1.15,

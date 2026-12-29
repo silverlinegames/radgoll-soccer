@@ -130,8 +130,8 @@ export function renderGlbPortrait({
           bones.rightShin.rotation.x = 0.1;
           camera.fov = 32;
           camera.updateProjectionMatrix();
-          camera.position.set(0.18, 2.28, 8.2);
-          camera.lookAt(0, 2.1, 0);
+          camera.position.set(0.18, 2.62, 9.2);
+          camera.lookAt(0, 2.42, 0);
         } else {
           // Crisp chest-up FIFA card / avatar framing for jugador3.glb!
           bones.hips.rotation.set(0, 0.16, 0);
@@ -143,8 +143,8 @@ export function renderGlbPortrait({
           bones.rightForearm.rotation.set(0, 0.24 - elbowRest, 0);
           camera.fov = 30;
           camera.updateProjectionMatrix();
-          camera.position.set(0.04, 3.44, 3.25);
-          camera.lookAt(0, 3.38, 0);
+          camera.position.set(0.05, 4.04, 3.65);
+          camera.lookAt(0, 3.96, 0);
         }
 
         scene.add(inst.mesh);

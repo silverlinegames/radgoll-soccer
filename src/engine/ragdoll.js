@@ -443,7 +443,7 @@ export class RagdollPlayer {
   getHeadWorldPos(out = new THREE.Vector3()) {
     if (this.glbRig) {
       this.glbRig.bones.head.getWorldPosition(out);
-      out.y += 1.38;
+      out.y += 1.48;
       return out;
     }
     this.headPivot.getWorldPosition(out);
@@ -884,27 +884,27 @@ export class RagdollPlayer {
     const rEY = (ty) => Math.max(-0.08, ty - elbowRest);
     const vy = this.visualPos ? this.visualPos.y : this.pos.y;
 
-    // 0. HERO LOBBY POSE (foot resting on top of the ball — matching EA FC menu!)
+    // 0. HERO LOBBY POSE (foot resting cleanly on top of the match ball — matching EA FC menu!)
     if (this.isLobbyHero) {
-      const breathe = Math.sin(time * 2.1) * 0.025;
+      const breathe = Math.sin(time * 2.1) * 0.022;
       this.glbPivot.position.y = 0;
-      bones.hips.position.y = hipBaseY + breathe * 0.6;
-      bones.hips.rotation.set(-0.04, 0.08, -0.04);
-      bones.spine.rotation.set(0.03 + breathe, -0.06, 0.03);
-      bones.head.rotation.set(-0.05 + breathe * 0.6, Math.sin(time * 0.6) * 0.12, -0.02);
-      // Left leg firmly planted
-      bones.leftThigh.rotation.set(0.04, 0, -0.06);
-      bones.leftShin.rotation.x = 0.05;
-      if (bones.leftFoot) bones.leftFoot.rotation.x = -0.04;
-      // Right leg lifted confidently onto the soccer ball!
-      bones.rightThigh.rotation.set(-0.92, 0, 0.12);
-      bones.rightShin.rotation.x = 1.02;
-      if (bones.rightFoot) bones.rightFoot.rotation.x = 0.18;
-      // Relaxed confident arms slightly out
-      bones.leftUpperArm.rotation.set(0.05, 0, lAZ(-1.24 + breathe));
-      bones.rightUpperArm.rotation.set(-0.1, 0, rAZ(1.18 - breathe));
-      bones.leftForearm.rotation.y = lEY(-0.22);
-      bones.rightForearm.rotation.y = rEY(0.34);
+      bones.hips.position.y = hipBaseY + breathe * 0.5;
+      bones.hips.rotation.set(-0.03, 0.06, -0.03);
+      bones.spine.rotation.set(0.03 + breathe, -0.05, 0.02);
+      bones.head.rotation.set(-0.04 + breathe * 0.5, Math.sin(time * 0.6) * 0.1, -0.02);
+      // Left leg firmly planted on turf
+      bones.leftThigh.rotation.set(0.03, 0, -0.06);
+      bones.leftShin.rotation.x = 0.06;
+      if (bones.leftFoot) bones.leftFoot.rotation.x = -0.03;
+      // Right leg lifted cleanly onto the top of the 0.40-radius soccer ball
+      bones.rightThigh.rotation.set(-1.46, 0, 0.06);
+      bones.rightShin.rotation.x = 0.92;
+      if (bones.rightFoot) bones.rightFoot.rotation.x = 0.24;
+      // Relaxed confident athletic arms
+      bones.leftUpperArm.rotation.set(0.04, 0, lAZ(-1.22 + breathe));
+      bones.rightUpperArm.rotation.set(-0.08, 0, rAZ(1.18 - breathe));
+      bones.leftForearm.rotation.y = lEY(-0.24);
+      bones.rightForearm.rotation.y = rEY(0.32);
       return;
     }
 
@@ -1229,15 +1229,15 @@ export class RagdollPlayer {
 
     // 5. NATURAL, FLUID ATHLETIC WALK / JOG / SPRINT / DRIBBLE / KICK / SKILL ANIMATIONS
     const horizSpeed = Math.hypot(this.vel.x, this.vel.z);
-    const rawSpeedRatio = Math.min(1.25, horizSpeed / this.config.player.sprintSpeed);
-    this.animSpeedRatio = expLerp(this.animSpeedRatio, rawSpeedRatio, 13.0);
+    const rawSpeedRatio = Math.min(1.2, horizSpeed / this.config.player.sprintSpeed);
+    this.animSpeedRatio = expLerp(this.animSpeedRatio, rawSpeedRatio, 12.0);
     const sr = this.animSpeedRatio;
-    const gaitWeight = THREE.MathUtils.clamp((sr - 0.015) / 0.18, 0, 1);
+    const gaitWeight = THREE.MathUtils.clamp((sr - 0.015) / 0.16, 0, 1);
     const isMoving = sr > 0.03;
 
     if (sr > 0.018 && this.onGround) {
-      const cadenceMult = this.isAgileDribble ? 1.32 : 1.0;
-      this.stridePhase += dt * (5.2 + sr * 10.6) * cadenceMult;
+      const cadenceMult = this.isAgileDribble ? 1.24 : 1.0;
+      this.stridePhase += dt * (4.4 + sr * 7.6) * cadenceMult;
     }
 
     const s = Math.sin(this.stridePhase);
@@ -1246,28 +1246,27 @@ export class RagdollPlayer {
     const breath = Math.sin(time * 2.2 + this.id.length);
     const idleShift = Math.sin(time * 1.35 + this.id.length);
 
-    // Double-frequency athletic center-of-mass bounce:
-    // Hips sink into weight-bearing mid-stance (when stridePhase ~ 0/pi, c2 = +1) & spring upward at push-off!
-    const spreadDip = Math.abs(s) * (0.04 + sr * 0.09);
-    const runBob = (-c2 * (0.035 + sr * 0.105) - spreadDip) * gaitWeight;
-    const idleBob = breath * 0.025 * (1 - gaitWeight);
+    // Subtle athletic center-of-mass bounce (keeps cleats riding cleanly on turf, never sinking through floor)
+    const spreadDip = Math.abs(s) * (0.018 + sr * 0.042);
+    const runBob = (-c2 * (0.02 + sr * 0.06) - spreadDip) * gaitWeight;
+    const idleBob = breath * 0.018 * (1 - gaitWeight);
     const bob = this.onGround ? runBob + idleBob : 0;
 
     const leanFwd = this.onGround
       ? (this.explosiveTimer > 0
-          ? 0.44
+          ? 0.34
           : this.isAgileDribble
-          ? 0.28 + sr * 0.14
+          ? 0.22 + sr * 0.1
           : this.isShielding
-          ? 0.32
-          : this.isJockeying
           ? 0.24
-          : 0.07 + sr * 0.3)
-      : 0.12;
-    this.torsoTiltX = expLerp(this.torsoTiltX, leanFwd, 13);
+          : this.isJockeying
+          ? 0.18
+          : 0.06 + sr * 0.22)
+      : 0.1;
+    this.torsoTiltX = expLerp(this.torsoTiltX, leanFwd, 12);
     this.torsoTiltZ = expLerp(
       this.torsoTiltZ,
-      THREE.MathUtils.clamp(-localAccSide * 0.014 + (1 - gaitWeight) * idleShift * 0.025, -0.34, 0.34),
+      THREE.MathUtils.clamp(-localAccSide * 0.011 + (1 - gaitWeight) * idleShift * 0.02, -0.26, 0.26),
       11
     );
 
@@ -1275,12 +1274,12 @@ export class RagdollPlayer {
     let targetSpinY = 0;
     let bodySwayZ = 0;
     let crouchY = this.isAgileDribble
-      ? -0.24
+      ? -0.12
       : this.isJockeying
-      ? -0.28
+      ? -0.14
       : this.isShielding
-      ? -0.25
-      : lerp(-0.11, -0.06 - sr * 0.08, gaitWeight);
+      ? -0.13
+      : lerp(-0.04, -0.04 - sr * 0.05, gaitWeight);
     let extraHopY = 0;
     const skDur = this.skillDuration || 0.65;
     const skProg = this.skillTimer > 0 ? Math.min(1, 1 - this.skillTimer / skDur) : 0;
@@ -1290,24 +1289,24 @@ export class RagdollPlayer {
       if (this.skillType === 'roulette') {
         const ease = skProg < 0.5 ? 2 * skProg * skProg : 1 - Math.pow(-2 * skProg + 2, 2) / 2;
         targetSpinY = ease * Math.PI * 2;
-        crouchY = -0.34 * env;
-        bodySwayZ = Math.sin(skProg * Math.PI * 2) * 0.24;
-        extraHopY = 0.16 * env;
+        crouchY = -0.16 * env;
+        bodySwayZ = Math.sin(skProg * Math.PI * 2) * 0.18;
+        extraHopY = 0.14 * env;
       } else if (this.skillType === 'stepover') {
-        bodySwayZ = Math.sin(skProg * Math.PI * 4) * 0.48 * env;
-        crouchY = -0.42 * env;
-        extraHopY = Math.abs(Math.sin(skProg * Math.PI * 2)) * 0.12;
+        bodySwayZ = Math.sin(skProg * Math.PI * 4) * 0.34 * env;
+        crouchY = -0.18 * env;
+        extraHopY = Math.abs(Math.sin(skProg * Math.PI * 2)) * 0.1;
       } else if (this.skillType === 'elastico') {
-        bodySwayZ = Math.sin(skProg * Math.PI * 2) * 0.56 * env;
-        crouchY = -0.36 * env;
-        extraHopY = 0.18 * env;
+        bodySwayZ = Math.sin(skProg * Math.PI * 2) * 0.38 * env;
+        crouchY = -0.16 * env;
+        extraHopY = 0.14 * env;
       } else if (this.skillType === 'croqueta') {
-        bodySwayZ = Math.sin(skProg * Math.PI) * 0.42;
-        crouchY = -0.3 * env;
-        extraHopY = 0.1 * env;
+        bodySwayZ = Math.sin(skProg * Math.PI) * 0.32;
+        crouchY = -0.14 * env;
+        extraHopY = 0.09 * env;
       } else if (this.skillType === 'rainbow') {
-        crouchY = skProg < 0.4 ? -0.5 * (skProg / 0.4) : 0;
-        extraHopY = skProg >= 0.4 ? 0.85 * Math.sin(((skProg - 0.4) / 0.6) * Math.PI) : 0;
+        crouchY = skProg < 0.4 ? -0.22 * (skProg / 0.4) : 0;
+        extraHopY = skProg >= 0.4 ? 0.68 * Math.sin(((skProg - 0.4) / 0.6) * Math.PI) : 0;
       }
     }
 
@@ -1321,67 +1320,74 @@ export class RagdollPlayer {
 
     let shotTwist = 0;
     if (this.isCharging) {
-      shotTwist = this.kickShotType === 'powerShot' ? -0.72 * this.kickCharge : -0.48 * this.kickCharge;
+      shotTwist = this.kickShotType === 'powerShot' ? -0.56 * this.kickCharge : -0.4 * this.kickCharge;
     } else if (this.kickAnimTimer > 0) {
-      shotTwist = 0.62 * Math.sin((this.kickAnimTimer / 0.36) * Math.PI);
+      shotTwist = 0.48 * Math.sin((this.kickAnimTimer / 0.36) * Math.PI);
     } else if (this.passAnimTimer > 0) {
-      shotTwist = 0.28 * Math.sin((this.passAnimTimer / 0.24) * Math.PI);
+      shotTwist = 0.24 * Math.sin((this.passAnimTimer / 0.24) * Math.PI);
     }
 
-    const moveAmp = THREE.MathUtils.clamp(sr * 1.15, 0, 1) * gaitWeight;
-    const hipTwist = s * 0.14 * moveAmp;
-    const hipList = s * 0.055 * moveAmp + idleShift * 0.028 * (1 - gaitWeight);
+    const moveAmp = THREE.MathUtils.clamp(sr * 1.1, 0, 1) * gaitWeight;
+    const hipTwist = s * 0.1 * moveAmp;
+    const hipList = s * 0.04 * moveAmp + idleShift * 0.02 * (1 - gaitWeight);
 
     bones.hips.rotation.set(
-      expLerp(bones.hips.rotation.x, this.skillType === 'rainbow' && this.skillTimer > 0 ? 0.28 * Math.sin(skProg * Math.PI) : 0, 16),
+      expLerp(
+        bones.hips.rotation.x,
+        this.kickAnimTimer > 0
+          ? -0.1 * Math.sin((this.kickAnimTimer / 0.36) * Math.PI)
+          : this.skillType === 'rainbow' && this.skillTimer > 0
+          ? 0.2 * Math.sin(skProg * Math.PI)
+          : 0,
+        16
+      ),
       this.animSpinY + hipTwist,
-      expLerp(bones.hips.rotation.z, this.torsoTiltZ * 0.56 + bodySwayZ * 0.6 + hipList, 15)
+      expLerp(bones.hips.rotation.z, this.torsoTiltZ * 0.42 + bodySwayZ * 0.45 + hipList, 15)
     );
     bones.spine.rotation.set(
-      this.torsoTiltX + (this.isCharging ? -0.3 * this.kickCharge : this.kickAnimTimer > 0 ? 0.28 * Math.sin((this.kickAnimTimer / 0.36) * Math.PI) : this.skillTimer > 0 ? 0.2 : breath * 0.02),
-      (-s * 0.19 * moveAmp) + shotTwist + bodySwayZ * 0.7,
-      this.torsoTiltZ * 0.68 - bodySwayZ * 0.52 - hipList * 0.65
+      this.torsoTiltX + (this.isCharging ? -0.22 * this.kickCharge : this.kickAnimTimer > 0 ? 0.2 * Math.sin((this.kickAnimTimer / 0.36) * Math.PI) : this.skillTimer > 0 ? 0.14 : breath * 0.018),
+      (-s * 0.14 * moveAmp) + shotTwist + bodySwayZ * 0.35,
+      this.torsoTiltZ * 0.45 - bodySwayZ * 0.32 - hipList * 0.45
     );
     bones.head.rotation.set(
-      this.headSpringX * 0.85 - this.torsoTiltX * 0.52 + breath * 0.015,
-      (s * 0.09 * moveAmp + Math.sin(time * 0.9 + this.id.length) * 0.05 * (1 - gaitWeight)) - shotTwist * 0.55,
-      this.headSpringZ * 0.85 - bodySwayZ * 0.28
+      this.headSpringX * 0.75 - this.torsoTiltX * 0.48 + breath * 0.012,
+      (s * 0.07 * moveAmp + Math.sin(time * 0.9 + this.id.length) * 0.045 * (1 - gaitWeight)) - shotTwist * 0.45,
+      this.headSpringZ * 0.75 - bodySwayZ * 0.22
     );
 
-    // ANATOMICAL 4-PHASE BIOMECHANICAL GAIT + ATHLETIC READY STANCE!
-    const thighFwdScale = this.isAgileDribble ? 0.38 + sr * 0.54 : 0.4 + sr * 0.84;
-    const thighBackScale = this.isAgileDribble ? 0.26 + sr * 0.42 : 0.3 + sr * 0.64;
+    // CLEAN ANATOMICAL 4-PHASE GAIT (calibrated for jugador3.glb — zero chest/shorts clipping)
+    const thighFwdScale = this.isAgileDribble ? 0.28 + sr * 0.36 : 0.3 + sr * 0.48;
+    const thighBackScale = this.isAgileDribble ? 0.2 + sr * 0.28 : 0.24 + sr * 0.38;
     const lSwing = -s; // >0 forward leg drive, <0 rear push-off
     const rSwing = s;
     const runLThighX = (lSwing > 0 ? -lSwing * thighFwdScale : -lSwing * thighBackScale) * Math.min(1, 0.35 + sr * 0.85);
     const runRThighX = (rSwing > 0 ? -rSwing * thighFwdScale : -rSwing * thighBackScale) * Math.min(1, 0.35 + sr * 0.85);
 
-    // Balanced staggered idle stance (athletic knees softly bent, never straight statues!)
-    const idleLThighX = -0.14 + idleShift * 0.03;
-    const idleRThighX = -0.02 - idleShift * 0.03;
-    const idleLShinX = 0.26 - idleShift * 0.04;
-    const idleRShinX = 0.22 + idleShift * 0.04;
+    // Balanced athletic standing stance (clean leg separation, zero thigh rub)
+    const idleLThighX = -0.08 + idleShift * 0.025;
+    const idleRThighX = -0.02 - idleShift * 0.025;
+    const idleLShinX = 0.16 - idleShift * 0.03;
+    const idleRShinX = 0.14 + idleShift * 0.03;
 
-    // 4-phase knee cycle: cushion on plant (cos>0) + high heel fold behind (swing<0) + high knee drive forward (cos<0)
     const kneeFlex = (swing, cosVal) => {
-      const stanceCushion = Math.max(0, cosVal) * (0.28 + sr * 0.16);
-      const recoveryFold = Math.max(0, -swing) * (0.58 + sr * 1.02);
-      const forwardDrive = Math.max(0, -cosVal) * (0.52 + sr * 0.62);
-      return 0.14 + stanceCushion + recoveryFold + forwardDrive;
+      const stanceCushion = Math.max(0, cosVal) * (0.14 + sr * 0.12);
+      const recoveryFold = Math.max(0, -swing) * (0.34 + sr * 0.56);
+      const forwardDrive = Math.max(0, -cosVal) * (0.28 + sr * 0.38);
+      return THREE.MathUtils.clamp(0.1 + stanceCushion + recoveryFold + forwardDrive, 0.08, 1.24);
     };
 
     let lThighX = lerp(idleLThighX, runLThighX, gaitWeight);
     let rThighX = lerp(idleRThighX, runRThighX, gaitWeight);
     let lShinX = lerp(idleLShinX, kneeFlex(lSwing, c), gaitWeight);
     let rShinX = lerp(idleRShinX, kneeFlex(rSwing, -c), gaitWeight);
-    let lThighZ = lerp(-0.1, (this.isAgileDribble ? -0.16 - Math.max(0, c) * 0.13 : -0.05), gaitWeight);
-    let rThighZ = lerp(0.1, (this.isAgileDribble ? 0.16 + Math.max(0, -c) * 0.13 : 0.05), gaitWeight);
+    let lThighZ = lerp(-0.08, (this.isAgileDribble ? -0.14 - Math.max(0, c) * 0.09 : -0.06), gaitWeight);
+    let rThighZ = lerp(0.08, (this.isAgileDribble ? 0.14 + Math.max(0, -c) * 0.09 : 0.06), gaitWeight);
 
     if (this.isShielding && isMoving) {
-      lThighZ = -0.24;
-      rThighZ = 0.24;
-      lShinX += 0.22;
-      rShinX += 0.22;
+      lThighZ = -0.18;
+      rThighZ = 0.18;
+      lShinX += 0.16;
+      rShinX += 0.16;
     }
 
     if (this.skillTimer > 0) {
@@ -1389,91 +1395,91 @@ export class RagdollPlayer {
         const leftActive = skProg < 0.5;
         if (leftActive) {
           const ph = skProg * 2 * Math.PI;
-          lThighX = -1.18 * Math.sin(ph) - 0.16;
-          lThighZ = -0.88 * Math.sin(ph) - 0.22;
-          lShinX = 0.72 + 0.5 * Math.sin(ph * 2);
-          rThighX = 0.22;
-          rShinX = 0.48;
+          lThighX = -0.78 * Math.sin(ph) - 0.14;
+          lThighZ = -0.48 * Math.sin(ph) - 0.14;
+          lShinX = 0.56 + 0.34 * Math.sin(ph * 2);
+          rThighX = 0.16;
+          rShinX = 0.32;
         } else {
           const ph = (skProg - 0.5) * 2 * Math.PI;
-          rThighX = -1.18 * Math.sin(ph) - 0.16;
-          rThighZ = 0.88 * Math.sin(ph) + 0.22;
-          rShinX = 0.72 + 0.5 * Math.sin(ph * 2);
-          lThighX = 0.22;
-          lShinX = 0.48;
+          rThighX = -0.78 * Math.sin(ph) - 0.14;
+          rThighZ = 0.48 * Math.sin(ph) + 0.14;
+          rShinX = 0.56 + 0.34 * Math.sin(ph * 2);
+          lThighX = 0.16;
+          lShinX = 0.32;
         }
       } else if (this.skillType === 'roulette') {
         if (skProg < 0.5) {
-          rThighX = -0.92 * Math.sin(skProg * Math.PI * 2);
-          rShinX = 1.12;
-          rThighZ = 0.24;
-          lThighX = 0.26;
-          lShinX = 0.55;
+          rThighX = -0.68 * Math.sin(skProg * Math.PI * 2);
+          rShinX = 0.86;
+          rThighZ = 0.18;
+          lThighX = 0.18;
+          lShinX = 0.36;
         } else {
-          lThighX = -1.04 * Math.sin((skProg - 0.5) * Math.PI * 2);
-          lShinX = 0.55;
-          lThighZ = -0.24;
-          rThighX = 0.26;
-          rShinX = 0.5;
+          lThighX = -0.74 * Math.sin((skProg - 0.5) * Math.PI * 2);
+          lShinX = 0.42;
+          lThighZ = -0.18;
+          rThighX = 0.18;
+          rShinX = 0.34;
         }
       } else if (this.skillType === 'elastico') {
         const snap = Math.sin(skProg * Math.PI * 2);
-        rThighX = -0.92 - 0.34 * Math.abs(snap);
-        rThighZ = 1.02 * snap;
-        rShinX = 0.48 + 0.56 * Math.max(0, -snap);
-        lThighX = 0.28;
-        lShinX = 0.54;
+        rThighX = -0.64 - 0.24 * Math.abs(snap);
+        rThighZ = 0.52 * snap + 0.12;
+        rShinX = 0.38 + 0.42 * Math.max(0, -snap);
+        lThighX = 0.2;
+        lShinX = 0.38;
       } else if (this.skillType === 'croqueta') {
         const hop = Math.sin(skProg * Math.PI);
-        lThighX = -0.68 * hop;
-        lThighZ = -0.45 * hop;
-        rThighX = -0.52 * hop;
-        rThighZ = 0.58 * hop;
-        lShinX = 0.65 * hop;
-        rShinX = 0.75 * hop;
+        lThighX = -0.48 * hop;
+        lThighZ = -0.32 * hop - 0.08;
+        rThighX = -0.38 * hop;
+        rThighZ = 0.38 * hop + 0.08;
+        lShinX = 0.46 * hop;
+        rShinX = 0.54 * hop;
       } else if (this.skillType === 'rainbow') {
         const k = Math.sin(skProg * Math.PI);
-        rThighX = 1.72 * k;
-        rShinX = 1.95 * k;
-        lThighX = -0.82 * k;
-        lShinX = 0.72 * k;
+        rThighX = 1.02 * k;
+        rShinX = 1.38 * k;
+        lThighX = -0.56 * k;
+        lShinX = 0.54 * k;
       }
     }
 
     if (this.isCharging) {
-      const pwrMult = this.kickShotType === 'powerShot' ? 1.42 : 1.0;
-      rThighX = 0.72 + this.kickCharge * 1.08 * pwrMult;
-      rShinX = 0.76 + this.kickCharge * 0.68 * pwrMult;
-      lThighX = -0.42 - (this.kickShotType === 'powerShot' ? 0.18 : 0);
-      lShinX = 0.42;
-      lThighZ = -0.14;
+      const pwrMult = this.kickShotType === 'powerShot' ? 1.22 : 1.0;
+      rThighX = 0.42 + this.kickCharge * 0.56 * pwrMult;
+      rShinX = 0.58 + this.kickCharge * 0.48 * pwrMult;
+      lThighX = -0.28 - (this.kickShotType === 'powerShot' ? 0.12 : 0);
+      lShinX = 0.34;
+      lThighZ = -0.1;
     } else if (this.kickAnimTimer > 0) {
       const k = Math.sin((this.kickAnimTimer / 0.36) * Math.PI);
-      rThighX = -1.68 * k;
-      rShinX = 0.14;
-      lThighX = 0.34 * k;
-      lShinX = 0.44;
+      rThighX = -1.02 * k;
+      rShinX = 0.16 + 0.14 * k;
+      lThighX = 0.24 * k;
+      lShinX = 0.32;
     } else if (this.passAnimTimer > 0) {
       const k = Math.sin((this.passAnimTimer / 0.24) * Math.PI);
-      rThighX = -0.96 * k;
-      rShinX = 0.24;
-      rThighZ = 0.38 * k;
+      rThighX = -0.74 * k;
+      rShinX = 0.26;
+      rThighZ = 0.24 * k;
     } else if (this.pokeAnimTimer > 0) {
       const k = Math.sin((this.pokeAnimTimer / 0.22) * Math.PI);
-      rThighX = -1.16 * k;
-      rShinX = 0.12;
+      rThighX = -0.88 * k;
+      rShinX = 0.16;
     } else if (!this.onGround) {
-      lThighX = -0.52;
-      lShinX = 0.96;
-      rThighX = 0.38;
-      rShinX = 1.02;
+      lThighX = -0.36;
+      lShinX = 0.68;
+      rThighX = 0.26;
+      rShinX = 0.72;
     } else if (!isMoving && this.isKeeper) {
-      lThighX = -0.26;
-      rThighX = -0.26;
-      lShinX = 0.52;
-      rShinX = 0.52;
-      lThighZ = -0.2;
-      rThighZ = 0.2;
+      lThighX = -0.2;
+      rThighX = -0.2;
+      lShinX = 0.4;
+      rShinX = 0.4;
+      lThighZ = -0.16;
+      rThighZ = 0.16;
     }
 
     bones.leftThigh.rotation.set(
@@ -1490,29 +1496,26 @@ export class RagdollPlayer {
     bones.rightShin.rotation.x = expLerp(bones.rightShin.rotation.x, rShinX, 19);
 
     // Dynamic ankle push-off & kicking toe-point flexion!
-    let lFootX = isMoving ? lerp(0.04, (lSwing < 0 ? 0.34 * sr : -0.18 * sr), gaitWeight) : 0;
-    let rFootX = isMoving ? lerp(0.04, (rSwing < 0 ? 0.34 * sr : -0.18 * sr), gaitWeight) : 0;
-    if (this.kickAnimTimer > 0) rFootX = 0.52 * Math.sin((this.kickAnimTimer / 0.36) * Math.PI);
-    else if (this.passAnimTimer > 0) rFootX = 0.32 * Math.sin((this.passAnimTimer / 0.24) * Math.PI);
-    else if (!this.onGround) { lFootX = 0.28; rFootX = 0.28; }
+    let lFootX = isMoving ? lerp(0.03, (lSwing < 0 ? 0.28 * sr : -0.14 * sr), gaitWeight) : 0;
+    let rFootX = isMoving ? lerp(0.03, (rSwing < 0 ? 0.28 * sr : -0.14 * sr), gaitWeight) : 0;
+    if (this.kickAnimTimer > 0) rFootX = 0.42 * Math.sin((this.kickAnimTimer / 0.36) * Math.PI);
+    else if (this.passAnimTimer > 0) rFootX = 0.26 * Math.sin((this.passAnimTimer / 0.24) * Math.PI);
+    else if (!this.onGround) { lFootX = 0.22; rFootX = 0.22; }
     if (bones.leftFoot) bones.leftFoot.rotation.x = expLerp(bones.leftFoot.rotation.x, lFootX, 20);
     if (bones.rightFoot) bones.rightFoot.rotation.x = expLerp(bones.rightFoot.rotation.x, rFootX, 20);
 
-    // Contralateral natural arm swing smoothly blended from relaxed ready stance!
-    const armAmp = Math.min(1, sr * 1.45) * gaitWeight;
-    const armSwing = (0.64 + sr * 0.72) * armAmp;
-    const swingCenter = lerp(-0.04, -0.14 - sr * 0.16, gaitWeight);
-    // Clear arm separation away from ribcage (never hugging torso!)
-    let lArmZ = -1.24 + sr * 0.08 + (this.isAgileDribble ? 0.22 : 0) + Math.max(0, -s) * 0.07 * armAmp;
-    let rArmZ = 1.24 - sr * 0.08 - (this.isAgileDribble ? 0.22 : 0) - Math.max(0, s) * 0.07 * armAmp;
-    // Contralateral: when right leg swings forward (s > 0), LEFT arm swings forward (lArmX < 0)!
-    let lArmX = lerp(-0.04 + breath * 0.025, swingCenter - s * armSwing, gaitWeight);
-    let rArmX = lerp(-0.04 - breath * 0.025, swingCenter + s * armSwing, gaitWeight);
-    // Natural elbow pump: gentle bend while idle/walking, deep ~95° athletic pump when running
-    let lElbowY = lerp(-0.26, -0.36 - sr * 0.9 - Math.max(0, s) * 0.34 * armAmp, gaitWeight);
-    let rElbowY = lerp(0.26, 0.36 + sr * 0.9 + Math.max(0, -s) * 0.34 * armAmp, gaitWeight);
-    const lArmY = lerp(0.04, -0.08 - Math.max(0, s) * 0.22 * armAmp, gaitWeight);
-    const rArmY = lerp(-0.04, 0.08 + Math.max(0, -s) * 0.22 * armAmp, gaitWeight);
+    // Contralateral natural athletic arm swing cleanly separated from ribs!
+    const armAmp = Math.min(1, sr * 1.4) * gaitWeight;
+    const armSwing = (0.48 + sr * 0.62) * armAmp;
+    const swingCenter = lerp(-0.04, -0.12 - sr * 0.14, gaitWeight);
+    let lArmZ = -1.18 + sr * 0.06 + (this.isAgileDribble ? 0.14 : 0) + Math.max(0, -s) * 0.05 * armAmp;
+    let rArmZ = 1.18 - sr * 0.06 - (this.isAgileDribble ? 0.14 : 0) - Math.max(0, s) * 0.05 * armAmp;
+    let lArmX = lerp(-0.04 + breath * 0.02, swingCenter - s * armSwing, gaitWeight);
+    let rArmX = lerp(-0.04 - breath * 0.02, swingCenter + s * armSwing, gaitWeight);
+    let lElbowY = lerp(-0.28, -0.42 - sr * 0.78 - Math.max(0, s) * 0.28 * armAmp, gaitWeight);
+    let rElbowY = lerp(0.28, 0.42 + sr * 0.78 + Math.max(0, -s) * 0.28 * armAmp, gaitWeight);
+    const lArmY = lerp(0.03, -0.06 - Math.max(0, s) * 0.18 * armAmp, gaitWeight);
+    const rArmY = lerp(-0.03, 0.06 + Math.max(0, -s) * 0.18 * armAmp, gaitWeight);
 
     if (this.emoteTimer > 0) {
       lArmZ = 0.92 + Math.sin(time * 16) * 0.28;
@@ -1522,51 +1525,56 @@ export class RagdollPlayer {
       lElbowY = -0.25;
       rElbowY = 0.25;
     } else if (this.skillTimer > 0) {
-      lArmZ = -0.34 + bodySwayZ * 0.8;
-      rArmZ = 0.34 + bodySwayZ * 0.8;
-      lArmX = -0.45 + Math.sin(skProg * Math.PI * 2) * 0.6;
-      rArmX = -0.45 - Math.sin(skProg * Math.PI * 2) * 0.6;
-      lElbowY = -0.95;
-      rElbowY = 0.95;
+      lArmZ = -0.88 + bodySwayZ * 0.32;
+      rArmZ = 0.88 + bodySwayZ * 0.32;
+      lArmX = -0.32 + Math.sin(skProg * Math.PI * 2) * 0.42;
+      rArmX = -0.32 - Math.sin(skProg * Math.PI * 2) * 0.42;
+      lElbowY = -0.85;
+      rElbowY = 0.85;
     } else if (this.isShielding) {
-      lArmZ = -0.68;
-      rArmZ = 0.82;
-      lArmX = 0.35;
-      rArmX = -0.28;
+      lArmZ = -0.92;
+      rArmZ = 0.96;
+      lArmX = 0.28;
+      rArmX = -0.22;
       lElbowY = -0.78;
       rElbowY = 0.62;
     } else if (this.isCharging) {
-      lArmZ = -0.56;
-      rArmZ = 0.72;
-      lArmX = -0.82 * this.kickCharge;
-      rArmX = 0.56 * this.kickCharge;
-      lElbowY = -0.85;
-      rElbowY = 0.72;
-    } else if (this.kickAnimTimer > 0) {
-      lArmZ = -0.52;
-      rArmZ = 0.64;
-      lArmX = 0.52;
-      rArmX = -0.72;
-      lElbowY = -0.75;
+      lArmZ = -0.86;
+      rArmZ = 0.92;
+      lArmX = -0.68 * this.kickCharge;
+      rArmX = 0.44 * this.kickCharge;
+      lElbowY = -0.78;
       rElbowY = 0.68;
-    } else if (this.passAnimTimer > 0) {
-      lArmZ = -0.9;
+    } else if (this.kickAnimTimer > 0) {
+      lArmZ = -0.84;
       rArmZ = 0.9;
-      lArmX = -0.38;
-      rArmX = 0.28;
-      lElbowY = -0.64;
-      rElbowY = 0.58;
+      lArmX = 0.42;
+      rArmX = -0.58;
+      lElbowY = -0.72;
+      rElbowY = 0.64;
+    } else if (this.passAnimTimer > 0) {
+      lArmZ = -1.04;
+      rArmZ = 1.04;
+      lArmX = -0.28;
+      rArmX = 0.22;
+      lElbowY = -0.62;
+      rElbowY = 0.56;
     } else if (this.isKeeper) {
-      lArmZ = -0.98;
-      rArmZ = 0.98;
-      lArmX = -0.62;
-      rArmX = -0.62;
-      lElbowY = -0.88;
-      rElbowY = 0.88;
+      lArmZ = -1.02;
+      rArmZ = 1.02;
+      lArmX = -0.48;
+      rArmX = -0.48;
+      lElbowY = -0.82;
+      rElbowY = 0.82;
     } else if (this.passCallTimer > 0) {
       rArmZ = 0.45;
       rArmX = -2.45;
       rElbowY = 0.15;
+    }
+
+    if (this.emoteTimer <= 0 && this.passCallTimer <= 0) {
+      lArmZ = Math.min(-0.74, lArmZ);
+      rArmZ = Math.max(0.74, rArmZ);
     }
 
     bones.leftUpperArm.rotation.set(

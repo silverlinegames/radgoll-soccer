@@ -716,14 +716,14 @@ export class RagdollSoccerEngine {
     this.pedestalGroup = ped;
 
     // Official match ball directly under the hero's lifted right foot!
-    const ballR = this.config.ball.radius * 1.15;
+    const ballR = this.config.ball.radius * 1.05;
     const lBall = new THREE.Mesh(
       new THREE.SphereGeometry(ballR, 32, 24),
       this.ballMesh.material
     );
     lBall.castShadow = true;
     lBall.receiveShadow = true;
-    lBall.position.set(23.1, ballR + 0.06, 27.65);
+    lBall.position.set(23.32, ballR + 0.01, 26.98);
     this.scene.add(lBall);
     this.lobbyBall = lBall;
   }
@@ -3592,36 +3592,36 @@ export class RagdollSoccerEngine {
         const right = this._tmpV2.set(-fwd.z, 0, fwd.x);
         const moveSpd = Math.hypot(c.vel.x, c.vel.z);
         // AUTHENTIC FIFA FOOTFALL DRIBBLE TOUCHES:
-        // Ball rolls crisply ahead of alternating feet (agile tight shuffle on R1, protected tuck on LT, longer sprint touches on RT!)
+        // Ball rolls crisply ahead of alternating feet (calibrated to jugador3.glb & 0.38u ball!)
         const touchPulse = moveSpd > 1.8
-          ? Math.abs(Math.sin(c.stridePhase * (c.isAgileDribble ? 1.35 : 1.0))) * (c.isSprinting ? 0.85 : c.isAgileDribble ? 0.18 : 0.36)
+          ? Math.abs(Math.sin(c.stridePhase * (c.isAgileDribble ? 1.24 : 1.0))) * (c.isSprinting ? 0.78 : c.isAgileDribble ? 0.2 : 0.38)
           : 0;
-        let fwdOff = (c.isShielding ? 1.08 : c.isAgileDribble ? 1.18 : c.isSprinting ? 1.75 : 1.44) + touchPulse;
+        let fwdOff = (c.isShielding ? 1.38 : c.isAgileDribble ? 1.48 : c.isSprinting ? 2.02 : 1.72) + touchPulse;
         let sideOff = moveSpd > 1.8
-          ? Math.sin(c.stridePhase * (c.isAgileDribble ? 1.35 : 1.0)) * (c.isAgileDribble ? 0.42 : c.isShielding ? 0.12 : 0.22)
-          : 0.06;
+          ? Math.sin(c.stridePhase * (c.isAgileDribble ? 1.24 : 1.0)) * (c.isAgileDribble ? 0.38 : c.isShielding ? 0.14 : 0.24)
+          : 0.08;
         let yOff = b.radius;
 
         if (c.skillTimer > 0) {
           const skDur = c.skillDuration || 0.65;
           const skProg = Math.min(1, 1 - c.skillTimer / skDur);
           if (c.skillType === 'stepover') {
-            fwdOff = 1.88;
+            fwdOff = 2.05;
             sideOff = Math.sin(skProg * Math.PI * 2) * 0.45;
           } else if (c.skillType === 'roulette') {
-            fwdOff = 1.05 + skProg * 0.98;
-            sideOff = Math.sin(skProg * Math.PI * 2) * 0.68;
+            fwdOff = 1.42 + skProg * 0.92;
+            sideOff = Math.sin(skProg * Math.PI * 2) * 0.65;
           } else if (c.skillType === 'elastico') {
-            fwdOff = 1.82;
-            sideOff = Math.sin(skProg * Math.PI * 2) * 1.65;
+            fwdOff = 2.0;
+            sideOff = Math.sin(skProg * Math.PI * 2) * 1.45;
           } else if (c.skillType === 'croqueta') {
-            fwdOff = 1.35 + skProg * 0.45;
-            sideOff = -0.85 + skProg * 1.85;
+            fwdOff = 1.62 + skProg * 0.45;
+            sideOff = -0.82 + skProg * 1.72;
           } else if (c.skillType === 'rainbow') {
             if (skProg < 0.42) {
-              fwdOff = -0.35;
+              fwdOff = -0.58;
               sideOff = 0;
-              yOff = b.radius + 0.18;
+              yOff = b.radius + 0.16;
             } else {
               this.ballCarrier = null;
               this.stealCooldown = 0.48;
@@ -4266,8 +4266,8 @@ export class RagdollSoccerEngine {
     if (this.phase === 'lobby') {
       const swayX = Math.sin(this.simTime * 0.28) * 0.55;
       const swayY = Math.cos(this.simTime * 0.2) * 0.16;
-      this._camDesired.set(19.6 + swayX, 3.6 + swayY, 34.4);
-      this._camTarget.set(20.6, 2.35, 24.5);
+      this._camDesired.set(19.6 + swayX, 3.85 + swayY, 35.4);
+      this._camTarget.set(20.6, 2.55, 24.5);
       this.camera.position.lerp(this._camDesired, dt * 3.5);
       this.camera.lookAt(this._camTarget);
       this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 44, dt * 3);
@@ -4453,7 +4453,7 @@ export class RagdollSoccerEngine {
       this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.4);
     }
 
-    const lookY = THREE.MathUtils.clamp(2.5 - this.camPitch * 5.2, 1.1, 4.6);
+    const lookY = THREE.MathUtils.clamp(2.75 - this.camPitch * 5.2, 1.3, 4.9);
     const lookAheadX = Math.sin(this.camYaw) * 14;
     const lookAheadZ = Math.cos(this.camYaw) * 14;
     this._camTarget.set(pp.x + lookAheadX, this._camSmoothY + lookY, pp.z + lookAheadZ);

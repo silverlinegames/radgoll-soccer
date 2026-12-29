@@ -22,7 +22,7 @@ function smoothstep(edge0, edge1, x) {
 // 11: leftFoot (+X)
 // 12: rightFoot (-X)
 
-const TARGET_HEIGHT = 4.05;
+const TARGET_HEIGHT = 4.75;
 
 let cachedPromise = null;
 let cachedData = null;
@@ -45,7 +45,6 @@ function recolorTextureToTeam(origTex, targetRgb) {
     const r = d[i];
     const g = d[i + 1];
     const b = d[i + 2];
-    // Recolor red kit/socks/cleats cleanly while preserving skin, hair, eyes, navy/gold trim & shadows!
     if (r > 72 && r > g * 1.48 && r > b * 1.48) {
       const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 145;
       const mix = Math.min(1, (r - Math.max(g, b)) / 92);
@@ -78,28 +77,28 @@ function buildSkinnedGeometry(srcGeo) {
   const skinIndices = new Uint16Array(count * 4);
   const skinWeights = new Float32Array(count * 4);
 
-  // Calibrated anatomical landmarks for A-pose jugador3.glb (4.05u tall)
+  // Calibrated anatomical landmarks for jugador3.glb (4.75u tall, A-pose 37.7°)
   const H = TARGET_HEIGHT;
-  const waistY = 0.49 * H;
+  const waistY = 0.48 * H;
   const chestY = 0.62 * H;
   const neckY = 0.85 * H;
   const shoulderY = 0.76 * H;
-  const shoulderX = 0.185 * scale;
+  const shoulderX = 0.205 * scale;
   const shoulderZ = -0.045 * scale;
-  const elbowX = 0.43 * scale;
-  const elbowY = 0.68 * H;
-  const elbowZ = -0.025 * scale;
-  const crotchY = 0.43 * H;
+  const elbowX = 0.44 * scale;
+  const elbowY = 0.675 * H;
+  const elbowZ = -0.015 * scale;
+  const crotchY = 0.39 * H;
   const kneeY = 0.24 * H;
-  const ankleY = 0.068 * H;
-  const hipX = 0.105 * scale;
+  const ankleY = 0.065 * H;
+  const hipX = 0.115 * scale;
 
   const armVecX = elbowX - shoulderX;
-  const armVecY = shoulderY - elbowY; // downward drop along arm axis
+  const armVecY = shoulderY - elbowY;
   const armLen = Math.hypot(armVecX, armVecY);
   const armDirX = armVecX / armLen;
   const armDirY = armVecY / armLen;
-  const armRestAngle = Math.atan2(armVecY, armVecX); // ~0.55 rad downward A-pose angle
+  const armRestAngle = Math.atan2(armVecY, armVecX);
 
   for (let i = 0; i < count; i++) {
     const x = (posAttr.getX(i) - centerX) * scale;
@@ -113,22 +112,25 @@ function buildSkinnedGeometry(srcGeo) {
     let i0 = 0, i1 = 0, i2 = 0, i3 = 0;
     let w0 = 0, w1 = 0, w2 = 0, w3 = 0;
 
-    // 1. A-Pose Arms (captures sloped upper arm, elbow, forearm & fingers down to 0.50H without touching torso!)
-    if (rawAx > 0.175 && yn > 0.50 && yn < 0.84) {
+    // Height-adaptive armpit/shoulder boundary so upper chest & traps stay solid!
+    const armpitX = 0.168 + smoothstep(0.68, 0.82, yn) * 0.058;
+
+    // 1. A-Pose Arms
+    if (rawAx > armpitX && yn > 0.50 && yn < 0.84) {
       const isLeft = x > 0;
       const upperIdx = isLeft ? 3 : 5;
       const foreIdx = isLeft ? 4 : 6;
-      const tShoulder = smoothstep(0.168 * scale, 0.228 * scale, ax);
+      const tShoulder = smoothstep((armpitX - 0.012) * scale, (armpitX + 0.072) * scale, ax);
       const sAlong = (ax - shoulderX) * armDirX + (shoulderY - y) * armDirY;
-      const tElbow = smoothstep(armLen - 0.18, armLen + 0.18, sAlong);
+      const tElbow = smoothstep(armLen - 0.22, armLen + 0.22, sAlong);
       const armW = tShoulder;
       const spineW = 1 - armW;
       i0 = 1; w0 = spineW;
       i1 = upperIdx; w1 = armW * (1 - tElbow);
       i2 = foreIdx; w2 = armW * tElbow;
     }
-    // 2. Head & Neck (0.835H .. 1.00H inside collar width)
-    else if (yn > 0.835 && rawAx < 0.175) {
+    // 2. Head & Neck
+    else if (yn > 0.835 && rawAx < 0.185) {
       const tHead = smoothstep(0.835 * H, 0.875 * H, y);
       i0 = 2; w0 = tHead;
       i1 = 1; w1 = 1 - tHead;
@@ -139,15 +141,20 @@ function buildSkinnedGeometry(srcGeo) {
       i0 = 1; w0 = tSpine;
       i1 = 0; w1 = 1 - tSpine;
     }
-    // 4. Pelvis, Thighs, Shins & Cleats
+    // 4. Pelvis, Shorts, Thighs, Shins & Cleats (with smooth center-seam bridge so crotch NEVER tears!)
     else {
       const isLeft = x >= 0;
       const thighIdx = isLeft ? 7 : 9;
       const shinIdx = isLeft ? 8 : 10;
       const footIdx = isLeft ? 11 : 12;
-      const tLeg = 1 - smoothstep(crotchY - 0.12, waistY + 0.04, y);
-      const tKnee = 1 - smoothstep(kneeY - 0.11, kneeY + 0.11, y);
-      const tAnkle = 1 - smoothstep(ankleY - 0.07, ankleY + 0.06, y);
+
+      const tLegRaw = 1 - smoothstep(crotchY - 0.22, waistY + 0.06, y);
+      // In shorts zone (yn > 0.34), vertices near x=0 stay anchored to pelvis/hips cleanly
+      const centerBridge = yn > 0.335 ? (1 - smoothstep(0.012 * scale, 0.062 * scale, ax)) : 0;
+      const tLeg = tLegRaw * (1 - centerBridge * 0.85);
+      const tKnee = 1 - smoothstep(kneeY - 0.15, kneeY + 0.15, y);
+      const tAnkle = 1 - smoothstep(ankleY - 0.09, ankleY + 0.08, y);
+
       const hipW = 1 - tLeg;
       const legBodyW = tLeg * (1 - tKnee);
       const shinW = tLeg * tKnee * (1 - tAnkle);
@@ -193,7 +200,7 @@ function buildSkinnedGeometry(srcGeo) {
       ankleY,
       hipX,
       armRestAngle,
-      elbowRestOffset: 0.2,
+      elbowRestOffset: 0.16,
     },
   };
 }
@@ -217,12 +224,12 @@ export function loadJugadorGLB() {
       const baseMat = Array.isArray(srcMesh.material) ? srcMesh.material[0] : srcMesh.material;
       const origMap = baseMat.map;
 
-      // Full PBR kit variants (keeps normalMap & metallicRoughnessMap from jugador3.glb!)
       const makeTeamMat = (rgb = null) => {
         const mat = baseMat.clone();
         if (rgb && origMap) mat.map = recolorTextureToTeam(origMap, rgb);
-        mat.roughness = Math.max(0.42, baseMat.roughness ?? 0.65);
-        mat.metalness = Math.min(0.22, baseMat.metalness ?? 0.08);
+        mat.roughness = 0.72;
+        mat.metalness = 0.08;
+        mat.envMapIntensity = 0.85;
         mat.skinning = true;
         return mat;
       };
@@ -231,7 +238,7 @@ export function loadJugadorGLB() {
         geometry,
         metrics,
         materials: {
-          red: makeTeamMat(null), // Authentic jugador3.glb red/navy/gold kit!
+          red: makeTeamMat(null),
           blue: makeTeamMat([24, 98, 224]),
           blue_gk: makeTeamMat([12, 168, 108]),
           red_gk: makeTeamMat([228, 138, 16]),
@@ -295,7 +302,7 @@ export function createJugadorInstance(data, team, isKeeper = false) {
   leftThigh.add(leftShin);
 
   const leftFoot = new THREE.Bone();
-  leftFoot.position.set(0, (metrics.ankleY ?? 0.25) - metrics.kneeY, 0);
+  leftFoot.position.set(0, (metrics.ankleY ?? 0.3) - metrics.kneeY, 0);
   leftShin.add(leftFoot);
 
   const rightThigh = new THREE.Bone();
@@ -307,7 +314,7 @@ export function createJugadorInstance(data, team, isKeeper = false) {
   rightThigh.add(rightShin);
 
   const rightFoot = new THREE.Bone();
-  rightFoot.position.set(0, (metrics.ankleY ?? 0.25) - metrics.kneeY, 0);
+  rightFoot.position.set(0, (metrics.ankleY ?? 0.3) - metrics.kneeY, 0);
   rightShin.add(rightFoot);
 
   const bones = [
@@ -335,10 +342,9 @@ export function createJugadorInstance(data, team, isKeeper = false) {
   skinnedMesh.add(hips);
   skinnedMesh.bind(skeleton);
 
-  // Calibrated Locker accessory mount for jugador3.glb's sculpted head (radius ~0.22u)
   const accessoryMount = new THREE.Group();
-  accessoryMount.position.set(0, 0.30, 0.01);
-  accessoryMount.scale.setScalar(0.52);
+  accessoryMount.position.set(0, 0.35, 0.01);
+  accessoryMount.scale.setScalar(0.6);
   head.add(accessoryMount);
 
   return {
@@ -363,10 +369,6 @@ export function createJugadorInstance(data, team, isKeeper = false) {
   };
 }
 
-/**
- * Attach live Locker accessories (Cap, Beanie, Cowboy Hat, Crown, Glasses, Headband, Gaming Headset, Cyber Visor)
- * directly to the GLB player's head bone so changes update instantly in 3D!
- */
 export function applyHeadAccessories(glbRig, equipped = {}) {
   if (!glbRig?.accessoryMount) return;
   const mount = glbRig.accessoryMount;
