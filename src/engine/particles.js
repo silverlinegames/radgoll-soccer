@@ -199,7 +199,5 @@ export class ParticleSystem {
     this.trailHistory = [];
     this.mesh.count = 0;
     this.trailMesh.visible = false;
-    this.trajLine.visible = false;
-    this.trajRing.visible = false;
   }
 }

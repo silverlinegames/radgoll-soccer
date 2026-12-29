@@ -162,7 +162,7 @@ export default function LobbyOverlay({
       {showLockerBg && (
         <div
           className="pointer-events-none fixed inset-0 bg-cover bg-center opacity-50 transition-opacity duration-300"
-          style={{ backgroundImage: 'url(/textures/locker_room_bg.jpg)' }}
+          style={{ backgroundImage: `url(${assetPath('/textures/locker_room_bg.jpg')})` }}
         />
       )}
 
