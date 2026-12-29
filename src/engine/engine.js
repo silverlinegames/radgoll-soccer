@@ -28,11 +28,12 @@ export class RagdollSoccerEngine {
   constructor(container, callbacks = {}) {
     this.container = container;
     this.callbacks = callbacks;
-    this.config = configData;
+    this.basePitch = { ...configData.pitch };
+    this.config = { ...configData, pitch: { ...configData.pitch } };
     this.teams = teamsData;
     this.presets = presetsData;
 
-    this.phase = 'lobby'; // lobby | kickoff | playing | goal | fulltime
+    this.phase = 'lobby'; // lobby | kickoff | playing | goal | halftime | fulltime
     this.settings = {
       team: 'blue',
       position: 'center', // left | center | right | gk
@@ -44,7 +45,8 @@ export class RagdollSoccerEngine {
       hairColor: '#3b2416',
       skinTone: '#f2c1a0',
       sensitivity: 1.0,
-      showTrajectory: true,
+      lowGraphics: false,
+      showTrajectory: false,
       showNames: true,
       showRadar: true,
       showGkUi: true,
@@ -55,9 +57,13 @@ export class RagdollSoccerEngine {
 
     // Match state
     this.score = { blue: 0, red: 0 };
+    this.totalHalves = 1;
+    this.currentHalf = 1;
+    this.halfDuration = this.settings.duration;
     this.matchTimeLeft = this.settings.duration;
     this.matchElapsed = 0;
     this.kickoffTimer = 0;
+    this.halftimeTimer = 0;
     this.goalTimer = 0;
     this.lastGoalInfo = null;
     this.lastTouchPlayer = null;
@@ -171,8 +177,10 @@ export class RagdollSoccerEngine {
     this.composer.addPass(new OutputPass());
 
     // Build stadium (passes renderer for PMREM sky environment reflections!)
-    this.stadium = buildStadium(this.scene, this.config, this.teams, this.renderer);
+    this._stadiumPitchKey = `${this.config.pitch.length}x${this.config.pitch.width}`;
+    this.stadium = buildStadium(this.scene, this.config, this.teams, this.renderer, { lowGraphics: !!this.settings.lowGraphics });
     this.particles = new ParticleSystem(this.scene);
+    this.applyGraphicsSettings();
 
     // Build Official FC Ragdoll Soccer Match Ball (Nano Banana UV texture!)
     const ballR = this.config.ball.radius;
@@ -254,14 +262,56 @@ export class RagdollSoccerEngine {
 
   updateSettings(partial) {
     const prevTeam = this.settings.team;
+    const prevLow = !!this.settings.lowGraphics;
     this.settings = { ...this.settings, ...partial };
     if (partial.playerName && this.humanPlayer) {
       this.humanPlayer.name = partial.playerName.trim() || this.humanPlayer.name;
+    }
+    if (typeof partial.lowGraphics === 'boolean' && partial.lowGraphics !== prevLow) {
+      this.applyGraphicsSettings();
     }
     if (this.phase === 'lobby' && partial.team && partial.team !== prevTeam) {
       this.spawnLobbyHero();
     }
     this.emitHud();
+  }
+
+  applyGraphicsSettings() {
+    const low = !!this.settings.lowGraphics;
+    const dpr = low ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    this.renderer?.setPixelRatio(dpr);
+    if (this.renderer) {
+      this.renderer.shadowMap.enabled = !low;
+    }
+    this.stadium?.setLowGraphics?.(low);
+  }
+
+  applyPitchScaleForMode(modeId) {
+    const is8v8 = modeId === '8v8';
+    this.config.pitch = is8v8
+      ? {
+          ...this.basePitch,
+          length: 356,
+          width: 220,
+          goalWidth: 26,
+          goalHeight: 8.2,
+          goalDepth: 7.8,
+          boundaryPadding: 18.0,
+          penaltyBoxDepth: 45,
+          penaltyBoxWidth: 92,
+          goalAreaDepth: 18,
+          goalAreaWidth: 48,
+          centerCircleRadius: 26,
+          penaltySpotDist: 31,
+        }
+      : { ...this.basePitch };
+
+    const key = `${this.config.pitch.length}x${this.config.pitch.width}`;
+    if (key !== this._stadiumPitchKey) {
+      this._stadiumPitchKey = key;
+      this.stadium?.dispose?.();
+      this.stadium = buildStadium(this.scene, this.config, this.teams, this.renderer, { lowGraphics: !!this.settings.lowGraphics });
+    }
   }
 
   setMuted(muted) {
@@ -464,7 +514,11 @@ export class RagdollSoccerEngine {
     this.replayProgress = 0;
     this.celebrationLabel = null;
     if (this.matchTimeLeft <= 0 && !this.isPractice) {
-      this.finishMatch();
+      if (this.currentHalf < this.totalHalves) {
+        this.startHalftime();
+      } else {
+        this.finishMatch();
+      }
     } else {
       this.resetKickoff();
       this.phase = this.isPractice ? 'playing' : 'kickoff';
@@ -476,6 +530,33 @@ export class RagdollSoccerEngine {
       }
       this.emitHud();
     }
+  }
+
+  startHalftime() {
+    this.phase = 'halftime';
+    this.halftimeTimer = 6.0;
+    this.lastGoalInfo = null;
+    sound.playWhistle('short');
+    if (this.mpRole === 'host') {
+      this.mpRoom?.broadcastEvent('halftime', { score: { ...this.score } });
+    }
+    this.emitHud();
+  }
+
+  startSecondHalf() {
+    if (this.phase !== 'halftime') return;
+    if (this.mpRole === 'client') return;
+    this.currentHalf = 2;
+    this.matchTimeLeft = this.halfDuration;
+    this.resetKickoff();
+    this.phase = 'kickoff';
+    this.kickoffTimer = 1.4;
+    this.lastGoalInfo = null;
+    sound.playWhistle('short');
+    if (this.mpRole === 'host') {
+      this.mpRoom?.broadcastEvent('kickoff2', { score: { ...this.score }, half: 2, matchTimeLeft: this.matchTimeLeft });
+    }
+    this.emitHud();
   }
 
   respawnBall() {
@@ -536,17 +617,19 @@ export class RagdollSoccerEngine {
       out.push({ pos: new THREE.Vector3(dir * 96, 0, 0), isKeeper: false, role: 'cb' });
       out.push({ pos: new THREE.Vector3(dir * (halfL - 6.0), 0, 0), isKeeper: true, role: 'gk' });
     } else {
-      // EPIC FOOTBALL 8 FORMATION scaled cleanly across the massive 290x180 pitch!
-      // Note: zSign flips left/right based on team facing direction so "IZQ" is always player's own left wing!
+      // EPIC 8v8 FORMATION scaled cleanly to pitch dimensions!
+      const halfW = this.config.pitch.width / 2;
+      const sx = halfL / 145;
+      const sz = halfW / 90;
       const zSign = team === 'blue' ? -1 : 1;
-      out.push({ pos: new THREE.Vector3(dir * 24, 0, 0), isKeeper: false, role: 'center' });           // ST / DC
-      out.push({ pos: new THREE.Vector3(dir * 32, 0, zSign * 52), isKeeper: false, role: 'left' });    // LW / EI
-      out.push({ pos: new THREE.Vector3(dir * 32, 0, -zSign * 52), isKeeper: false, role: 'right' });  // RW / ED
-      out.push({ pos: new THREE.Vector3(dir * 68, 0, zSign * 28), isKeeper: false, role: 'cm_l' });    // CM L
-      out.push({ pos: new THREE.Vector3(dir * 68, 0, -zSign * 28), isKeeper: false, role: 'cm_r' });   // CM R
-      out.push({ pos: new THREE.Vector3(dir * 104, 0, zSign * 36), isKeeper: false, role: 'cb_l' });   // CB L
-      out.push({ pos: new THREE.Vector3(dir * 104, 0, -zSign * 36), isKeeper: false, role: 'cb_r' });  // CB R
-      out.push({ pos: new THREE.Vector3(dir * (halfL - 6.0), 0, 0), isKeeper: true, role: 'gk' });     // GK
+      out.push({ pos: new THREE.Vector3(dir * 24 * sx, 0, 0), isKeeper: false, role: 'center' });                 // ST / DC
+      out.push({ pos: new THREE.Vector3(dir * 32 * sx, 0, zSign * 52 * sz), isKeeper: false, role: 'left' });    // LW / EI
+      out.push({ pos: new THREE.Vector3(dir * 32 * sx, 0, -zSign * 52 * sz), isKeeper: false, role: 'right' });  // RW / ED
+      out.push({ pos: new THREE.Vector3(dir * 68 * sx, 0, zSign * 28 * sz), isKeeper: false, role: 'cm_l' });    // CM L
+      out.push({ pos: new THREE.Vector3(dir * 68 * sx, 0, -zSign * 28 * sz), isKeeper: false, role: 'cm_r' });   // CM R
+      out.push({ pos: new THREE.Vector3(dir * 104 * sx, 0, zSign * 36 * sz), isKeeper: false, role: 'cb_l' });   // CB L
+      out.push({ pos: new THREE.Vector3(dir * 104 * sx, 0, -zSign * 36 * sz), isKeeper: false, role: 'cb_r' });  // CB R
+      out.push({ pos: new THREE.Vector3(dir * (halfL - 6.0), 0, 0), isKeeper: true, role: 'gk' });               // GK
     }
     return out;
   }
@@ -697,10 +780,15 @@ export class RagdollSoccerEngine {
     this.particles.reset();
 
     const modeObj = this.presets.modes.find((m) => m.id === this.settings.mode) || this.presets.modes[0];
+    this.applyPitchScaleForMode(modeObj.id);
     this.isPractice = !!modeObj.isPractice;
     this.score = { blue: 0, red: 0 };
-    this.matchTimeLeft = this.settings.duration;
+    this.totalHalves = modeObj.id === '8v8' ? 2 : 1;
+    this.currentHalf = 1;
+    this.halfDuration = this.totalHalves === 2 ? Math.max(30, Math.round(this.settings.duration / 2)) : this.settings.duration;
+    this.matchTimeLeft = this.halfDuration;
     this.matchElapsed = 0;
+    this.halftimeTimer = 0;
     this.lastGoalInfo = null;
     this.lastTouchPlayer = null;
     this.prevTouchPlayer = null;
@@ -824,8 +912,12 @@ export class RagdollSoccerEngine {
     this._mpNetPlayers.clear();
     this.phase = 'lobby';
     this.score = { blue: 0, red: 0 };
+    this.currentHalf = 1;
+    this.totalHalves = 1;
+    this.halftimeTimer = 0;
     this.lastGoalInfo = null;
     this.particles.reset();
+    this.applyPitchScaleForMode('5v5');
     this.spawnDemoTeams();
     this.emitHud();
   }
@@ -960,6 +1052,10 @@ export class RagdollSoccerEngine {
     if (snap.sc) this.score = { blue: snap.sc[0], red: snap.sc[1] };
     if (typeof snap.tm === 'number') this.matchTimeLeft = snap.tm;
     if (typeof snap.gt === 'number') this.goalTimer = snap.gt;
+    if (typeof snap.ch === 'number') this.currentHalf = snap.ch;
+    if (typeof snap.th === 'number') this.totalHalves = snap.th;
+    if (typeof snap.hd === 'number') this.halfDuration = snap.hd;
+    if (typeof snap.ht === 'number') this.halftimeTimer = snap.ht;
 
     if (snap.b) {
       this._mpNetBall = {
@@ -1017,6 +1113,22 @@ export class RagdollSoccerEngine {
       this.particles.reset();
       sound.playWhistle('short');
       this.emitHud();
+    } else if (pkt.k === 'halftime') {
+      if (d.score) this.score = d.score;
+      this.phase = 'halftime';
+      this.halftimeTimer = 6.0;
+      this.lastGoalInfo = null;
+      sound.playWhistle('short');
+      this.emitHud();
+    } else if (pkt.k === 'kickoff2') {
+      if (d.score) this.score = d.score;
+      this.currentHalf = 2;
+      this.matchTimeLeft = d.matchTimeLeft || this.halfDuration;
+      this.phase = 'kickoff';
+      this.kickoffTimer = 1.4;
+      this.lastGoalInfo = null;
+      sound.playWhistle('short');
+      this.emitHud();
     } else if (pkt.k === 'fulltime') {
       if (d.score) this.score = d.score;
       this.finishMatch();
@@ -1034,6 +1146,10 @@ export class RagdollSoccerEngine {
       sc: [this.score.blue, this.score.red],
       tm: +this.matchTimeLeft.toFixed(1),
       gt: +this.goalTimer.toFixed(2),
+      ch: this.currentHalf,
+      th: this.totalHalves,
+      hd: this.halfDuration,
+      ht: +this.halftimeTimer.toFixed(1),
       bc: this.ballCarrier?.id || null,
       b: [
         +b.pos.x.toFixed(2),
@@ -1132,6 +1248,12 @@ export class RagdollSoccerEngine {
       if (this.phase === 'replay') {
         if ((code === 'Space' || code === 'Enter') && !e.repeat) {
           this._mpDispatch('skipReplay', () => this.skipReplay());
+        }
+        return;
+      }
+      if (this.phase === 'halftime') {
+        if ((code === 'Space' || code === 'Enter') && !e.repeat) {
+          this.startSecondHalf();
         }
         return;
       }
@@ -2716,6 +2838,28 @@ export class RagdollSoccerEngine {
       this.players[i].prevPos.copy(this.players[i].pos);
     }
 
+    if (this.phase === 'halftime') {
+      this.halftimeTimer -= dt;
+      if (this.halftimeTimer <= 0 && this.mpRole !== 'client') {
+        this.startSecondHalf();
+        return;
+      }
+      this.players.forEach((p) => {
+        p.visualPos.copy(p.pos);
+        p.updateVisuals(dt, this.simTime);
+      });
+      this.ball.visualPos.copy(this.ball.pos);
+      this.updateBallVisuals();
+      if (this.mpRole === 'host') {
+        this._mpSnapAccum += dt;
+        if (this._mpSnapAccum >= 0.08) {
+          this._mpSnapAccum = 0;
+          this.emitHostSnapshot();
+        }
+      }
+      return;
+    }
+
     if (this.phase === 'kickoff') {
       this.kickoffTimer -= dt;
       if (this.kickoffTimer <= 0) {
@@ -2836,7 +2980,11 @@ export class RagdollSoccerEngine {
       this.matchTimeLeft = Math.max(0, this.matchTimeLeft - dt);
       this.matchElapsed += dt;
       if (this.matchTimeLeft <= 0) {
-        this.finishMatch();
+        if (this.currentHalf < this.totalHalves) {
+          this.startHalftime();
+        } else {
+          this.finishMatch();
+        }
         return;
       }
     }
@@ -4238,7 +4386,7 @@ export class RagdollSoccerEngine {
       return;
     }
 
-    if (this.phase === 'fulltime') {
+    if (this.phase === 'fulltime' || this.phase === 'halftime') {
       const a = this.simTime * 0.16;
       this._camDesired.set(Math.cos(a) * 135, 48, Math.sin(a) * 105);
       this._camTarget.set(0, 3.0, 0);
@@ -4447,6 +4595,10 @@ export class RagdollSoccerEngine {
       score: { ...this.score },
       matchMinute,
       timeLeftSec: Math.ceil(this.matchTimeLeft),
+      currentHalf: this.currentHalf,
+      totalHalves: this.totalHalves,
+      halfDuration: this.halfDuration,
+      halftimeLeftSec: Math.max(0, Math.ceil(this.halftimeTimer)),
       lastGoalInfo: this.lastGoalInfo,
       celebrationLabel: this.celebrationLabel,
       replayProgress: this.replayProgress,
@@ -4537,7 +4689,7 @@ export class RagdollSoccerEngine {
     }
     this.particles.update(frameDt);
     this.updateCamera(frameDt);
-    if (this.composer) {
+    if (this.composer && !this.settings.lowGraphics) {
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);

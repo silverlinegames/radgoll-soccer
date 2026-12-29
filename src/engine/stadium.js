@@ -325,11 +325,13 @@ function createPitchMarkingsTexture(pitchConfig) {
   return tex;
 }
 
-export function buildStadium(scene, config, teamsConfig, renderer) {
+export function buildStadium(scene, config, teamsConfig, renderer, options = {}) {
   const pitch = config.pitch;
   const halfL = pitch.length / 2;
   const halfW = pitch.width / 2;
+  const lowGraphics = !!options.lowGraphics;
 
+  const stadiumGroup = new THREE.Group();
   const netPanels = [];
   const cornerFlags = [];
   const adTextures = [];
@@ -345,7 +347,7 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
   const skyMat = createStarrySkyMaterial(skyTex);
   const skyMesh = new THREE.Mesh(skyGeo, skyMat);
   skyMesh.rotation.y = Math.PI * 0.55;
-  scene.add(skyMesh);
+  stadiumGroup.add(skyMesh);
 
   // Subtle natural shaded crescent/textured Moon high above horizon
   const moonMesh = new THREE.Mesh(
@@ -353,10 +355,10 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
     createMoonMaterial()
   );
   moonMesh.position.set(-290, 315, -430);
-  scene.add(moonMesh);
+  stadiumGroup.add(moonMesh);
 
   // Subtle PMREM environment lighting matching starry night stadium!
-  if (renderer) {
+  if (renderer && !scene.environment) {
     try {
       const envScene = new THREE.Scene();
       const envSky = new THREE.Mesh(new THREE.SphereGeometry(40, 16, 12), new THREE.MeshBasicMaterial({ color: '#0c1c30', side: THREE.BackSide }));
@@ -423,7 +425,7 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
   outerGround.rotation.x = -Math.PI / 2;
   outerGround.position.y = -0.25;
   outerGround.receiveShadow = true;
-  scene.add(outerGround);
+  stadiumGroup.add(outerGround);
 
   const apronW = pitch.length + pitch.boundaryPadding * 2 + 54;
   const apronD = pitch.width + pitch.boundaryPadding * 2 + 54;
@@ -431,7 +433,7 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
   apron.rotation.x = -Math.PI / 2;
   apron.position.y = -0.06;
   apron.receiveShadow = true;
-  scene.add(apron);
+  stadiumGroup.add(apron);
 
   // Distant atmospheric city skyline
   const bPalette = ['#64748b', '#94a3b8', '#475569', '#7c8b9c'];
@@ -447,7 +449,7 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
     );
     bMesh.position.set(Math.cos(a) * dist, bh / 2 - 2, Math.sin(a) * dist);
     bMesh.rotation.y = Math.random() * Math.PI;
-    scene.add(bMesh);
+    stadiumGroup.add(bMesh);
   }
 
   // 2. FULL PBR GRASS TURF (Nano Banana Albedo + Normal + Roughness) + 3D SHORT BLADES!
@@ -481,7 +483,7 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
   apronTurf.rotation.x = -Math.PI / 2;
   apronTurf.position.y = -0.025;
   apronTurf.receiveShadow = true;
-  scene.add(apronTurf);
+  stadiumGroup.add(apronTurf);
 
   const pitchMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(pitchW, pitchD),
@@ -497,7 +499,7 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
   );
   pitchMesh.rotation.x = -Math.PI / 2;
   pitchMesh.receiveShadow = true;
-  scene.add(pitchMesh);
+  stadiumGroup.add(pitchMesh);
 
   // LIGHT-ONLY PLANAR REFLECTIONS (Strict luminance threshold: reflects ONLY bright stadium lights & LED halos, ZERO mirror/glass player or sky reflections!)
   const wetReflector = new Reflector(new THREE.PlaneGeometry(pitchW + 46, pitchD + 46), {
@@ -571,7 +573,8 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
   wetReflector.material.transparent = true;
   wetReflector.material.depthWrite = false;
   wetReflector.material.blending = THREE.AdditiveBlending;
-  scene.add(wetReflector);
+  wetReflector.visible = !lowGraphics;
+  stadiumGroup.add(wetReflector);
 
   // 3D grass blades removed per user request — relying on crisp Nano Banana PBR grass maps!
 
@@ -591,7 +594,7 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
   markingsPlane.rotation.x = -Math.PI / 2;
   markingsPlane.position.y = 0.012;
   markingsPlane.receiveShadow = true;
-  scene.add(markingsPlane);
+  stadiumGroup.add(markingsPlane);
 
   // Invisible wall impact ripples
   const rippleGeo = new THREE.RingGeometry(0.35, 0.65, 28);
@@ -607,7 +610,7 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
       })
     );
     rMesh.visible = false;
-    scene.add(rMesh);
+    stadiumGroup.add(rMesh);
     wallRipples.push({ mesh: rMesh, life: 0, maxLife: 0.42 });
   }
 
@@ -692,7 +695,7 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
       netPanels.push(new DeformableNetPanel(sideNet, new Float32Array(sideGeo.attributes.position.array)));
     });
 
-    scene.add(goalGroup);
+    stadiumGroup.add(goalGroup);
   };
   buildGoal(-1);
   buildGoal(1);
@@ -715,7 +718,7 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
     const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.56, 5, 2), flagMat);
     cloth.position.set(0.48, 2.1, 0);
     group.add(cloth);
-    scene.add(group);
+    stadiumGroup.add(group);
     cornerFlags.push({ mesh: cloth, rest: new Float32Array(cloth.geometry.attributes.position.array) });
   });
 
@@ -752,7 +755,7 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
     );
     board.position.set(x, boardH / 2, z);
     board.rotation.y = rotY;
-    scene.add(board);
+    stadiumGroup.add(board);
   };
 
   makeBoard(boardOffsetX * 2, 0, -boardOffsetZ, 0, 5);
@@ -877,7 +880,7 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
       group.add(pylon);
     }
 
-    scene.add(group);
+    stadiumGroup.add(group);
   };
 
   buildStand(0, -boardOffsetZ - 5.2, Math.PI, pitch.length + 28, '#13429c', '#38bdf8');
@@ -895,7 +898,7 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
     new THREE.Vector3(archSpan / 2, 0, boardOffsetZ + 38),
   ]);
   const archMesh = new THREE.Mesh(new THREE.TubeGeometry(archCurve, 64, 2.6, 12, false), whiteSteelMat);
-  scene.add(archMesh);
+  stadiumGroup.add(archMesh);
 
   // Subtle glowing cyan-teal LED spine along the Wembley arch!
   const archGlow = new THREE.Mesh(
@@ -903,7 +906,7 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
     new THREE.MeshBasicMaterial({ color: new THREE.Color(0.65, 1.65, 1.65), toneMapped: false })
   );
   archGlow.position.y = -1.6;
-  scene.add(archGlow);
+  stadiumGroup.add(archGlow);
 
   // HDR Floodlight Lamps + Atmospheric Shader-Based Volumetric Light Shafts!
   const lampGlowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.5, 2.7), toneMapped: false });
@@ -944,11 +947,12 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
     const beam = new THREE.Mesh(beamGeo, volBeamMat);
     beam.position.set(0, 0, 1.4);
     beam.rotation.x = -Math.PI / 2 + 0.18;
+    beam.visible = !lowGraphics;
     head.add(beam);
     volBeams.push(beam);
 
     group.add(head);
-    scene.add(group);
+    stadiumGroup.add(group);
   };
 
   buildFloodlight(-boardOffsetX - 10, -boardOffsetZ - 10);
@@ -967,7 +971,7 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
     const disp = new THREE.Mesh(new THREE.PlaneGeometry(35.5, 13.0), jumboMat);
     disp.position.z = 1.18;
     sg.add(disp);
-    scene.add(sg);
+    stadiumGroup.add(sg);
   });
 
   // Instanced cheering spectators
@@ -1000,8 +1004,8 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
   if (torsoMesh.instanceColor) torsoMesh.instanceColor.needsUpdate = true;
   headMesh.instanceMatrix.needsUpdate = true;
   if (headMesh.instanceColor) headMesh.instanceColor.needsUpdate = true;
-  scene.add(torsoMesh);
-  scene.add(headMesh);
+  stadiumGroup.add(torsoMesh);
+  stadiumGroup.add(headMesh);
 
   // Team glass dugouts
   [-22, 22].forEach((bx, idx) => {
@@ -1017,16 +1021,16 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
     const roof = new THREE.Mesh(new THREE.BoxGeometry(14.4, 0.22, 2.6), whiteSteelMat);
     roof.position.set(0, 3.4, 0);
     dugout.add(roof);
-    scene.add(dugout);
+    stadiumGroup.add(dugout);
   });
 
   // 8. REALISTIC NIGHT-STADIUM DIRECTIONAL LIGHTING + RAZOR-SHARP DYNAMIC SHADOWS!
   const hemiLight = new THREE.HemisphereLight('#4676a8', '#09190e', 0.62);
-  scene.add(hemiLight);
+  stadiumGroup.add(hemiLight);
 
   const sunLight = new THREE.DirectionalLight('#edf5ff', 3.25);
   sunLight.position.set(78, 114, 84);
-  sunLight.castShadow = true;
+  sunLight.castShadow = !lowGraphics;
   // Crisp 2048x2048 dynamic shadow map tracking player/ball tightly (high FPS + sharp shadows!)
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 18;
@@ -1038,18 +1042,20 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
   sunLight.shadow.camera.bottom = -sc;
   sunLight.shadow.bias = -0.0002;
   sunLight.shadow.normalBias = 0.032;
-  scene.add(sunLight);
-  scene.add(sunLight.target);
+  stadiumGroup.add(sunLight);
+  stadiumGroup.add(sunLight.target);
 
   // Cool starry-night & floodlight tower rim separation
   const rimLight = new THREE.DirectionalLight('#38bdf8', 1.2);
   rimLight.position.set(-98, 54, -90);
-  scene.add(rimLight);
+  stadiumGroup.add(rimLight);
 
   // Subtle warm-white opposite tower fill light
   const fillLight = new THREE.DirectionalLight('#dbeafe', 0.42);
   fillLight.position.set(-72, 46, 112);
-  scene.add(fillLight);
+  stadiumGroup.add(fillLight);
+
+  scene.add(stadiumGroup);
 
   const sunOffset = new THREE.Vector3(74, 110, 80);
 
@@ -1059,6 +1065,25 @@ export function buildStadium(scene, config, teamsConfig, renderer) {
   return {
     netPanels,
     goalPostSegments,
+    setLowGraphics(low) {
+      const isLow = !!low;
+      wetReflector.visible = !isLow;
+      sunLight.castShadow = !isLow;
+      volBeams.forEach((b) => { b.visible = !isLow; });
+    },
+    dispose() {
+      scene.remove(stadiumGroup);
+      try { wetReflector.dispose?.(); } catch {}
+      stadiumGroup.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => {
+            if (m && typeof m.dispose === 'function') m.dispose();
+          });
+        }
+      });
+    },
     setCrowdExcitement(val) {
       crowdExcitement = Math.max(crowdExcitement, val);
     },

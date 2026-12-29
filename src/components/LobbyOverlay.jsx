@@ -564,6 +564,7 @@ export default function LobbyOverlay({
                   </div>
                 </div>
                 {[
+                  { key: 'lowGraphics', label: t.lowGraphics || (isEs ? 'Gráficos bajos (Más FPS)' : 'Low Graphics (High FPS)'), val: !!settings.lowGraphics },
                   { key: 'showNames', label: t.showNames, val: settings.showNames !== false },
                   { key: 'showRadar', label: t.showRadar, val: settings.showRadar !== false },
                   { key: 'showGkUi', label: t.showGkUi, val: settings.showGkUi !== false },

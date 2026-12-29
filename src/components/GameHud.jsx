@@ -23,6 +23,7 @@ import TacticalRadar from './TacticalRadar';
 import GoalkeeperHud from './GoalkeeperHud';
 import GlbAvatar from './GlbAvatar';
 import PlayerCard from './PlayerCard';
+import { assetPath } from '../engine/assetPath';
 import { computePlayerAttributes } from '../engine/progression';
 import { getKitAppearance } from '../engine/playerPortrait';
 
@@ -40,6 +41,7 @@ export default function GameHud({
   onRespawnBall,
   onReturnLobby,
   onRematch,
+  onStartSecondHalf,
   onSkipReplay,
   onToggleShiftLock,
   presets,
@@ -74,12 +76,28 @@ export default function GameHud({
     return t.cameraFollow;
   };
 
-  const totalDur = settings.duration || 180;
-  const elapsedSec = Math.max(0, totalDur - (hud.timeLeftSec ?? totalDur));
-  const halfLabel = hud.isPractice ? 'PRAC' : elapsedSec >= totalDur * 0.5 ? '2ND' : '1ST';
+  const totalHalves = hud.totalHalves || 1;
+  const currentHalf = hud.currentHalf || 1;
+  const halfDur = hud.halfDuration || settings.duration || 180;
+  const elapsedSec = Math.max(0, halfDur - (hud.timeLeftSec ?? halfDur));
+  const halfLabel = hud.isPractice
+    ? 'PRAC'
+    : hud.phase === 'halftime'
+    ? (isEs ? 'DESC' : 'HT')
+    : totalHalves === 2
+    ? (currentHalf === 1 ? (isEs ? '1T' : '1ST') : (isEs ? '2T' : '2ND'))
+    : (isEs ? 'ÚNICO' : 'FULL');
 
   const formatClock = () => {
     if (hud.isPractice) return 'PRAC';
+    if (totalHalves === 2) {
+      if (hud.phase === 'halftime') return '45:00';
+      const frac = Math.max(0, Math.min(1, elapsedSec / Math.max(1, halfDur)));
+      const simTotalSec = (currentHalf === 1 ? 0 : 2700) + Math.floor(frac * 2700);
+      const min = Math.floor(simTotalSec / 60);
+      const sec = simTotalSec % 60;
+      return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+    }
     const min = Math.floor(elapsedSec / 60);
     const sec = elapsedSec % 60;
     return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
@@ -253,11 +271,13 @@ export default function GameHud({
 
           {/* Main Scorebar */}
           <div className="fc-hud-glass flex h-10 items-stretch overflow-hidden rounded-md text-white">
-            {/* FC Crest Block */}
-            <div className="flex w-11 items-center justify-center border-r border-white/15 bg-gradient-to-br from-slate-800/95 to-slate-950">
-              <span className="font-display text-lg font-black italic tracking-tighter text-white drop-shadow">
-                FC
-              </span>
+            {/* FC Crest Block (extracted fragment from reference UI!) */}
+            <div className="flex w-11 items-center justify-center border-r border-white/15 bg-gradient-to-br from-slate-800/95 to-slate-950 p-1.5">
+              <img
+                src={assetPath('/ui/fc_emblem.png')}
+                alt="FC"
+                className="h-full w-full object-contain drop-shadow-[0_1px_4px_rgba(255,255,255,0.28)]"
+              />
             </div>
 
             {/* Blue Team */}
@@ -334,10 +354,14 @@ export default function GameHud({
 
         {/* TOP-RIGHT: Competition Crest Card + Compact Quick Utility Icons */}
         <div className="flex flex-col items-end gap-1.5">
-          {/* Competition Badge (hidden on tiny screens) */}
+          {/* Competition Badge with extracted trophy fragment */}
           <div className="fc-hud-glass hidden items-center gap-2.5 overflow-hidden rounded-md px-3 py-1.5 sm:flex">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full border border-amber-300/45 bg-gradient-to-br from-amber-300/20 to-slate-900">
-              <Trophy className="h-4 w-4 text-amber-300" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-amber-300/35 bg-gradient-to-br from-slate-800/90 to-slate-950 p-1">
+              <img
+                src={assetPath('/ui/trophy_crest.png')}
+                alt="Trophy"
+                className="h-full w-full object-contain drop-shadow-[0_2px_6px_rgba(250,204,21,0.35)]"
+              />
             </div>
             <div className="leading-tight">
               <div className="font-display text-[11px] font-black tracking-[0.12em] text-white uppercase">
@@ -348,7 +372,7 @@ export default function GameHud({
                   ? (isEs ? 'ENTRENAMIENTO' : 'PRACTICE ARENA')
                   : hud.mpRole
                   ? (isEs ? `SALA P2P • ${hud.modeLabel || '8V8'}` : `P2P ROOM • ${hud.modeLabel || '8V8'}`)
-                  : `${hud.modeLabel || '8V8'} • ${isEs ? 'COPA FC' : 'GROUP STAGE'}`}
+                  : `${hud.modeLabel || '8V8'} • ${totalHalves === 2 ? (isEs ? `TIEMPO ${currentHalf}/2` : `HALF ${currentHalf}/2`) : (isEs ? 'COPA FC' : 'GROUP STAGE')}`}
               </div>
             </div>
           </div>
@@ -736,6 +760,52 @@ export default function GameHud({
                 </>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* HALF-TIME INTERMISSION OVERLAY (8v8 Real 2-Half Match) */}
+      {hud.phase === 'halftime' && (
+        <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#060a14]/65 p-4 backdrop-blur-md">
+          <div className="fifa-panel animate-pop-in w-full max-w-md rounded-xl p-6 text-center text-white">
+            <img
+              src={assetPath('/ui/trophy_crest.png')}
+              alt="Half Time"
+              className="mx-auto h-11 w-11 object-contain drop-shadow"
+            />
+            <p className="mt-2 text-[11px] font-black tracking-[0.24em] text-[#1ce5b0] uppercase">
+              {isEs ? 'MEDIO TIEMPO • 45:00' : 'HALF TIME • 45:00'}
+            </p>
+            <h2 className="mt-1 font-display text-3xl font-extrabold tracking-wide uppercase">
+              {isEs ? 'FIN DEL 1ER TIEMPO' : 'END OF 1ST HALF'}
+            </h2>
+
+            <div className="my-4 flex items-center justify-center gap-4 rounded-lg border border-white/10 bg-[#070c17]/75 py-3">
+              <div className="flex flex-col items-center px-3">
+                <span className="text-[10px] font-bold tracking-widest text-blue-400 uppercase">{t.blueTeam}</span>
+                <span className="font-display text-4xl font-black leading-none tabular-nums">{hud.score.blue}</span>
+              </div>
+              <span className="text-xl font-bold text-white/25">–</span>
+              <div className="flex flex-col items-center px-3">
+                <span className="text-[10px] font-bold tracking-widest text-rose-400 uppercase">{t.redTeam}</span>
+                <span className="font-display text-4xl font-black leading-none tabular-nums">{hud.score.red}</span>
+              </div>
+            </div>
+
+            {hud.mpRole !== 'client' ? (
+              <button
+                onClick={onStartSecondHalf}
+                className="w-full rounded-lg bg-[#1ce5b0] py-3 text-xs font-black tracking-[0.16em] text-slate-950 uppercase transition hover:bg-[#3bf0bf] cursor-pointer"
+              >
+                {isEs
+                  ? `INICIAR 2° TIEMPO (${hud.halftimeLeftSec || 0}s)`
+                  : `START 2ND HALF (${hud.halftimeLeftSec || 0}s)`}
+              </button>
+            ) : (
+              <div className="rounded-lg border border-white/15 bg-white/5 py-2.5 text-xs font-bold text-cyan-200 uppercase">
+                {isEs ? 'Esperando al Host para iniciar 2° tiempo...' : 'Waiting for Host to start 2nd half...'}
+              </div>
+            )}
           </div>
         </div>
       )}

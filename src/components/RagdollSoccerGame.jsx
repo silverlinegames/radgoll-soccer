@@ -147,6 +147,7 @@ export default function RagdollSoccerGame() {
     hairColor: '#5c3a21',
     skinTone: '#f2c1a0',
     sensitivity: 1.0,
+    lowGraphics: false,
     showTrajectory: false,
     showNames: true,
     showRadar: true,
@@ -168,6 +169,10 @@ export default function RagdollSoccerGame() {
     score: { blue: 0, red: 0 },
     matchMinute: 0,
     timeLeftSec: 180,
+    currentHalf: 1,
+    totalHalves: 1,
+    halfDuration: 180,
+    halftimeLeftSec: 0,
     lastGoalInfo: null,
     celebrationLabel: null,
     replayProgress: 0,
@@ -449,6 +454,7 @@ export default function RagdollSoccerGame() {
           onRespawnBall={() => engineRef.current?.respawnBall()}
           onReturnLobby={handleReturnLobby}
           onRematch={() => handleStartMatch()}
+          onStartSecondHalf={() => engineRef.current?.startSecondHalf()}
           onSkipReplay={() => engineRef.current?.skipReplay()}
           onToggleShiftLock={() => engineRef.current?.toggleShiftLock()}
           presets={presetsData}
