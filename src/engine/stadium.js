@@ -151,7 +151,7 @@ function createVolumetricBeamMaterial(colorHex = '#d9ecff') {
         float axial = smoothstep(0.02, 0.58, vUv.y) * smoothstep(1.0, 0.9, vUv.y);
         float edge = pow(abs(dot(normalize(vNormalView), normalize(vViewDir))), 2.65);
         float mist = 0.88 + 0.12 * sin(vUv.y * 8.0 - uTime * 0.55 + vUv.x * 6.283);
-        float alpha = axial * edge * mist * 0.044;
+        float alpha = axial * edge * mist * 0.058;
         gl_FragColor = vec4(uColor, alpha);
       }
     `,
@@ -237,11 +237,11 @@ function createPitchMarkingsTexture(pitchConfig) {
   const scaleX = innerW / pitchConfig.length;
   const scaleY = innerH / pitchConfig.width;
 
-  // Authentic Wembley crisp alternating mowed pitch bands!
+  // Ultra-subtle mowed pitch bands (barely shifts shade, keeps lush emerald stadium green!)
   const stripeCount = 18;
   const stripeW = innerW / stripeCount;
   for (let i = 0; i < stripeCount; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(195, 255, 175, 0.11)' : 'rgba(6, 26, 14, 0.105)';
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(210, 255, 195, 0.028)' : 'rgba(4, 20, 10, 0.032)';
     ctx.fillRect(padX + i * stripeW, padY, stripeW + 0.6, innerH);
   }
   // Subtle organic wear around goalmouths & center circle
@@ -452,24 +452,24 @@ export function buildStadium(scene, config, teamsConfig, renderer, options = {})
     stadiumGroup.add(bMesh);
   }
 
-  // 2. FULL PBR WEMBLEY STADIUM PITCH TURF (Seamless Ryegrass Albedo + Normal + Roughness)
+  // 2. FULL PBR FOOTBALL STADIUM TURF (Classic Rich Albedo + Normal + Roughness)
   const grassAlbedo = texLoader.load(assetPath('/textures/grass_pbr_albedo.jpg'));
   grassAlbedo.colorSpace = THREE.SRGBColorSpace;
   grassAlbedo.wrapS = THREE.RepeatWrapping;
   grassAlbedo.wrapT = THREE.RepeatWrapping;
-  grassAlbedo.repeat.set(36, 22);
+  grassAlbedo.repeat.set(22, 14);
   grassAlbedo.anisotropy = maxAniso;
 
   const grassNormal = texLoader.load(assetPath('/textures/grass_pbr_normal.jpg'));
   grassNormal.wrapS = THREE.RepeatWrapping;
   grassNormal.wrapT = THREE.RepeatWrapping;
-  grassNormal.repeat.set(36, 22);
+  grassNormal.repeat.set(22, 14);
   grassNormal.anisotropy = maxAniso;
 
   const grassRoughness = texLoader.load(assetPath('/textures/grass_pbr_roughness.jpg'));
   grassRoughness.wrapS = THREE.RepeatWrapping;
   grassRoughness.wrapT = THREE.RepeatWrapping;
-  grassRoughness.repeat.set(24, 15);
+  grassRoughness.repeat.set(16, 10);
   grassRoughness.anisotropy = maxAniso;
 
   const pitchW = pitch.length + pitch.boundaryPadding * 2;
@@ -477,7 +477,7 @@ export function buildStadium(scene, config, teamsConfig, renderer, options = {})
 
   const apronTurf = new THREE.Mesh(
     new THREE.PlaneGeometry(pitchW + 18, pitchD + 18),
-    new THREE.MeshStandardMaterial({ color: '#1b242f', roughness: 0.88, metalness: 0.08 })
+    new THREE.MeshStandardMaterial({ color: '#143820', normalMap: grassNormal, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.94 })
   );
   apronTurf.rotation.x = -Math.PI / 2;
   apronTurf.position.y = -0.025;
@@ -489,12 +489,12 @@ export function buildStadium(scene, config, teamsConfig, renderer, options = {})
     new THREE.MeshStandardMaterial({
       map: grassAlbedo,
       normalMap: grassNormal,
-      normalScale: new THREE.Vector2(0.45, 0.45),
+      normalScale: new THREE.Vector2(0.68, 0.68),
       roughnessMap: grassRoughness,
-      roughness: 0.74,
-      metalness: 0.04,
-      color: '#bfe3c8',
-      envMapIntensity: 0.65,
+      roughness: 0.78,
+      metalness: 0.06,
+      color: '#d4eed9',
+      envMapIntensity: 0.55,
     })
   );
   pitchMesh.rotation.x = -Math.PI / 2;
@@ -1038,10 +1038,10 @@ export function buildStadium(scene, config, teamsConfig, renderer, options = {})
   buildCornerBowl(1, 1);
 
   // 6. ICONIC TILTED WEMBLEY STEEL LATTICE ARCH + SUSPENSION CABLES + TRANSLUCENT UPLIGHT!
-  const archSpanX = innerHalfX + 46;
-  const archBaseZ = -innerHalfZ - backZ * 0.55;
-  const archPeakY = roofY + 128;
-  const archTiltZ = 48; // Signature Wembley arch lean toward the stadium bowl!
+  const archSpanX = innerHalfX + 34;
+  const archBaseZ = -innerHalfZ - backZ * 0.48;
+  const archPeakY = roofY + 58;
+  const archTiltZ = 28; // Signature Wembley arch lean cleanly visible across pitch cameras!
   const archPoints = [];
   const archSub = 48;
   for (let i = 0; i <= archSub; i++) {
@@ -1111,10 +1111,10 @@ export function buildStadium(scene, config, teamsConfig, renderer, options = {})
       }
     }
 
-    // Subtle conical atmospheric ray extending cleanly down across the night pitch mist!
+    // Subtle conical atmospheric ray extending cleanly forward (+Z) from floodlight into night pitch mist!
     const beamGeo = new THREE.CylinderGeometry(topR, botR, beamLen, 24, 1, true);
     beamGeo.translate(0, -beamLen / 2, 0);
-    beamGeo.rotateX(-Math.PI / 2);
+    beamGeo.rotateX(Math.PI / 2);
     const beam = new THREE.Mesh(beamGeo, volBeamMat);
     beam.position.set(0, 0, 1.0);
     beam.visible = !lowGraphics;
