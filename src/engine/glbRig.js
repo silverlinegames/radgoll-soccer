@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { assetPath } from './assetPath';
 
 function smoothstep(edge0, edge1, x) {
@@ -210,6 +211,9 @@ export function loadJugadorGLB() {
   if (cachedPromise) return cachedPromise;
 
   const loader = new GLTFLoader();
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath(assetPath('/draco/'));
+  loader.setDRACOLoader(dracoLoader);
   cachedPromise = new Promise((resolve, reject) => {
     const onLoaded = (gltf) => {
       let srcMesh = null;
@@ -217,7 +221,7 @@ export function loadJugadorGLB() {
         if (child.isMesh && !srcMesh) srcMesh = child;
       });
       if (!srcMesh) {
-        reject(new Error('No mesh found in jugador3.glb'));
+        reject(new Error('No mesh found in jugador4.glb'));
         return;
       }
       const { geometry, metrics } = buildSkinnedGeometry(srcMesh.geometry);
@@ -247,7 +251,7 @@ export function loadJugadorGLB() {
       resolve(cachedData);
     };
 
-    loader.load(assetPath('/models/jugador3.glb'), onLoaded, undefined, reject);
+    loader.load(assetPath('/models/jugador4.glb'), onLoaded, undefined, reject);
   });
 
   return cachedPromise;
