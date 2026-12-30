@@ -237,11 +237,11 @@ function createPitchMarkingsTexture(pitchConfig) {
   const scaleX = innerW / pitchConfig.length;
   const scaleY = innerH / pitchConfig.width;
 
-  // Ultra-subtle mowed pitch bands (barely shifts shade, keeps lush emerald stadium green!)
-  const stripeCount = 18;
+  // Wide championship mowed pitch bands (large stripes, almost imperceptible shade difference!)
+  const stripeCount = 12;
   const stripeW = innerW / stripeCount;
   for (let i = 0; i < stripeCount; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(210, 255, 195, 0.028)' : 'rgba(4, 20, 10, 0.032)';
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(215, 255, 190, 0.026)' : 'rgba(3, 16, 7, 0.028)';
     ctx.fillRect(padX + i * stripeW, padY, stripeW + 0.6, innerH);
   }
   // Subtle organic wear around goalmouths & center circle
@@ -400,27 +400,27 @@ export function buildStadium(scene, config, teamsConfig, renderer, options = {})
     map: facadeTex,
     normalMap: facadeNormal,
     normalScale: new THREE.Vector2(0.75, 0.75),
-    color: '#94a3b8',
-    roughness: 0.76,
+    color: '#5a131c',
+    roughness: 0.74,
     metalness: 0.16,
   });
   const darkConcreteMat = new THREE.MeshStandardMaterial({
     map: facadeTex,
     normalMap: facadeNormal,
     normalScale: new THREE.Vector2(0.85, 0.85),
-    color: '#334155',
+    color: '#340b11',
     roughness: 0.68,
-    metalness: 0.28,
+    metalness: 0.24,
   });
-  const steelMat = new THREE.MeshStandardMaterial({ color: '#16202e', roughness: 0.3, metalness: 0.88 });
-  const whiteSteelMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.26, metalness: 0.72 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.34, roughness: 0.08, metalness: 0.45 });
-  const voltGlowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 2.5, 2.4) });
+  const steelMat = new THREE.MeshStandardMaterial({ color: '#2b090e', roughness: 0.32, metalness: 0.82 });
+  const whiteSteelMat = new THREE.MeshStandardMaterial({ color: '#7f1d27', roughness: 0.3, metalness: 0.68 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', transparent: true, opacity: 0.28, roughness: 0.08, metalness: 0.45 });
+  const voltGlowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 0.45, 0.45) });
 
-  // Outer ground plaza (dark European concourse asphalt & park)
+  // Outer ground plaza (dark architectural surround)
   const outerGround = new THREE.Mesh(
     new THREE.CircleGeometry(780, 48),
-    new THREE.MeshStandardMaterial({ color: '#141a22', roughness: 0.94 })
+    new THREE.MeshStandardMaterial({ color: '#1b0d10', roughness: 0.94 })
   );
   outerGround.rotation.x = -Math.PI / 2;
   outerGround.position.y = -0.25;
@@ -452,24 +452,24 @@ export function buildStadium(scene, config, teamsConfig, renderer, options = {})
     stadiumGroup.add(bMesh);
   }
 
-  // 2. FULL PBR FOOTBALL STADIUM TURF (Classic Rich Albedo + Normal + Roughness)
+  // 2. FULL PBR FOOTBALL STADIUM TURF (Uniform Lush Grass + Wide Subtle Cut Bands)
   const grassAlbedo = texLoader.load(assetPath('/textures/grass_pbr_albedo.jpg'));
   grassAlbedo.colorSpace = THREE.SRGBColorSpace;
   grassAlbedo.wrapS = THREE.RepeatWrapping;
   grassAlbedo.wrapT = THREE.RepeatWrapping;
-  grassAlbedo.repeat.set(22, 14);
+  grassAlbedo.repeat.set(34, 21);
   grassAlbedo.anisotropy = maxAniso;
 
   const grassNormal = texLoader.load(assetPath('/textures/grass_pbr_normal.jpg'));
   grassNormal.wrapS = THREE.RepeatWrapping;
   grassNormal.wrapT = THREE.RepeatWrapping;
-  grassNormal.repeat.set(22, 14);
+  grassNormal.repeat.set(34, 21);
   grassNormal.anisotropy = maxAniso;
 
   const grassRoughness = texLoader.load(assetPath('/textures/grass_pbr_roughness.jpg'));
   grassRoughness.wrapS = THREE.RepeatWrapping;
   grassRoughness.wrapT = THREE.RepeatWrapping;
-  grassRoughness.repeat.set(16, 10);
+  grassRoughness.repeat.set(22, 14);
   grassRoughness.anisotropy = maxAniso;
 
   const pitchW = pitch.length + pitch.boundaryPadding * 2;
@@ -477,7 +477,7 @@ export function buildStadium(scene, config, teamsConfig, renderer, options = {})
 
   const apronTurf = new THREE.Mesh(
     new THREE.PlaneGeometry(pitchW + 18, pitchD + 18),
-    new THREE.MeshStandardMaterial({ color: '#143820', normalMap: grassNormal, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.94 })
+    new THREE.MeshStandardMaterial({ color: '#1f4d28', normalMap: grassNormal, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.92 })
   );
   apronTurf.rotation.x = -Math.PI / 2;
   apronTurf.position.y = -0.025;
@@ -489,12 +489,12 @@ export function buildStadium(scene, config, teamsConfig, renderer, options = {})
     new THREE.MeshStandardMaterial({
       map: grassAlbedo,
       normalMap: grassNormal,
-      normalScale: new THREE.Vector2(0.68, 0.68),
+      normalScale: new THREE.Vector2(0.75, 0.75),
       roughnessMap: grassRoughness,
-      roughness: 0.78,
-      metalness: 0.06,
-      color: '#d4eed9',
-      envMapIntensity: 0.55,
+      roughness: 0.88,
+      metalness: 0.0,
+      color: '#5f9c65',
+      envMapIntensity: 0.22,
     })
   );
   pitchMesh.rotation.x = -Math.PI / 2;
@@ -785,13 +785,13 @@ export function buildStadium(scene, config, teamsConfig, renderer, options = {})
   const roofDepth = backZ + 14;
   const roofY = backWallH + 4.2;
 
-  const seatPrimaryMat = new THREE.MeshStandardMaterial({ color: '#27303d', roughness: 0.62, metalness: 0.08 });
-  const seatClubMat = new THREE.MeshStandardMaterial({ color: '#465161', roughness: 0.54, metalness: 0.14 });
-  const seatDarkMat = new THREE.MeshStandardMaterial({ color: '#161d27', roughness: 0.72 });
-  const stadiumHaloMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.95, 1.05, 1.18), toneMapped: false });
-  const titaniumFasciaMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.34, metalness: 0.76 });
-  const ptfeRoofMat = new THREE.MeshStandardMaterial({ color: '#cfd9e3', roughness: 0.42, metalness: 0.18 });
-  const roofLampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.45, 1.62, 1.85), toneMapped: false });
+  const seatPrimaryMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.62, metalness: 0.06 });
+  const seatClubMat = new THREE.MeshStandardMaterial({ color: '#7b8794', roughness: 0.56, metalness: 0.1 });
+  const seatDarkMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.68 });
+  const stadiumHaloMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.15, 0.42, 0.46), toneMapped: false });
+  const titaniumFasciaMat = new THREE.MeshStandardMaterial({ color: '#6e1620', roughness: 0.42, metalness: 0.58 });
+  const ptfeRoofMat = new THREE.MeshStandardMaterial({ color: '#4f1219', roughness: 0.46, metalness: 0.24 });
+  const roofLampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.62, 1.8), toneMapped: false });
 
   const innerHalfX = boardOffsetX + 5.2;
   const innerHalfZ = boardOffsetZ + 5.2;
@@ -1059,10 +1059,10 @@ export function buildStadium(scene, config, teamsConfig, renderer, options = {})
   stadiumGroup.add(new THREE.Mesh(new THREE.TubeGeometry(archMainCurve, 64, 2.2, 12, false), whiteSteelMat));
   stadiumGroup.add(new THREE.Mesh(new THREE.TubeGeometry(archInnerCurve, 64, 1.45, 10, false), whiteSteelMat));
 
-  // Soft realistic architectural warm-silver LED uplight spine under the Wembley arch!
+  // Soft realistic architectural crimson-white LED uplight spine under the Wembley arch!
   const archGlow = new THREE.Mesh(
     new THREE.TubeGeometry(archInnerCurve, 64, 0.55, 8, false),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 1.32, 1.48), toneMapped: false })
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.45, 0.55, 0.58), toneMapped: false })
   );
   archGlow.position.y = -0.9;
   stadiumGroup.add(archGlow);
