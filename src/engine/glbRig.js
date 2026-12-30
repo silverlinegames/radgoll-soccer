@@ -347,9 +347,14 @@ export function createJugadorInstance(data, team, isKeeper = false) {
   accessoryMount.scale.setScalar(0.6);
   head.add(accessoryMount);
 
+  const armMount = new THREE.Group();
+  armMount.position.set(0.18, -0.06, 0);
+  leftUpperArm.add(armMount);
+
   return {
     mesh: skinnedMesh,
     accessoryMount,
+    armMount,
     bones: {
       hips,
       spine,
@@ -373,11 +378,86 @@ export function applyHeadAccessories(glbRig, equipped = {}) {
   if (!glbRig?.accessoryMount) return;
   const mount = glbRig.accessoryMount;
   while (mount.children.length > 0) mount.remove(mount.children[0]);
+  if (glbRig.armMount) {
+    while (glbRig.armMount.children.length > 0) glbRig.armMount.remove(glbRig.armMount.children[0]);
+  }
 
   const headId = equipped?.head || '';
+  const beardId = equipped?.beard || '';
   const gearId = equipped?.gear || '';
+  const hairCol = equipped?.hairColor || '#27272a';
+  const hairMat = new THREE.MeshStandardMaterial({ color: hairCol, roughness: 0.78, metalness: 0.04 });
 
-  if (headId === 'hat_cap_red') {
+  // --- 1. 3D HAIRSTYLES (calibrated to jugador3.glb head coordinates) ---
+  if (headId === 'hair_spiky') {
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.415, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.46), hairMat);
+    cap.position.set(0, 0.12, -0.03);
+    mount.add(cap);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.105, 0.34, 6), hairMat);
+      spike.position.set(Math.cos(a) * 0.19, 0.48, Math.sin(a) * 0.19 - 0.02);
+      spike.rotation.set(Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45);
+      mount.add(spike);
+    }
+    const centerSpike = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.38, 6), hairMat);
+    centerSpike.position.set(0, 0.56, 0.03);
+    mount.add(centerSpike);
+  } else if (headId === 'hair_fade') {
+    const top = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.24, 0.52), hairMat);
+    top.position.set(0, 0.44, 0.01);
+    top.rotation.x = -0.08;
+    mount.add(top);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.41, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.38), hairMat);
+    dome.position.set(0, 0.24, -0.02);
+    mount.add(dome);
+  } else if (headId === 'hair_curtains' || headId === 'hair_bacon') {
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.425, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), hairMat);
+    crown.position.set(0, 0.16, -0.03);
+    mount.add(crown);
+    [-1, 1].forEach((side) => {
+      for (let k = 0; k < 3; k++) {
+        const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.26, 5, 8), hairMat);
+        lock.position.set(side * (0.14 + k * 0.11), 0.35 - k * 0.04, 0.12 - k * 0.14);
+        lock.rotation.set(0.32, 0, side * 0.22);
+        mount.add(lock);
+      }
+    });
+  } else if (headId === 'hair_afro') {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.56, 18, 14), hairMat);
+    puff.position.set(0, 0.3, -0.06);
+    mount.add(puff);
+  } else if (headId === 'hair_dreads') {
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.45), hairMat);
+    crown.position.set(0, 0.16, -0.04);
+    mount.add(crown);
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 11) * Math.PI * 1.45 + Math.PI * 0.28;
+      const dread = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.042, 0.58, 7), hairMat);
+      dread.position.set(Math.sin(ang) * 0.36, 0.18, -Math.cos(ang) * 0.34 - 0.08);
+      dread.rotation.set(-0.22, 0, -Math.sin(ang) * 0.24);
+      mount.add(dread);
+    }
+  } else if (headId === 'hair_mohawk') {
+    for (let i = 0; i < 6; i++) {
+      const t = (i - 2.5) / 2.5;
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.42, 6), hairMat);
+      fin.position.set(0, 0.52 - Math.abs(t) * 0.08, t * -0.22);
+      fin.rotation.x = t * -0.35;
+      mount.add(fin);
+    }
+  } else if (headId === 'hair_ponytail') {
+    const sleek = new THREE.Mesh(new THREE.SphereGeometry(0.415, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.46), hairMat);
+    sleek.position.set(0, 0.15, -0.03);
+    mount.add(sleek);
+    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), hairMat);
+    bun.position.set(0, 0.34, -0.44);
+    mount.add(bun);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.52, 8), hairMat);
+    tail.position.set(0, 0.1, -0.48);
+    tail.rotation.x = Math.PI + 0.18;
+    mount.add(tail);
+  } else if (headId === 'hat_cap_red') {
     const mat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.55 });
     const dome = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), mat);
     dome.position.set(0, 0.14, -0.02);
@@ -418,6 +498,53 @@ export function applyHeadAccessories(glbRig, equipped = {}) {
     }
   }
 
+  // --- 2. 3D BEARDS & FACIAL HAIR ---
+  if (beardId === 'beard_stubble') {
+    const jaw = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.39, 0.34, 0.14, 16, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
+      hairMat
+    );
+    jaw.position.set(0, -0.32, 0.08);
+    mount.add(jaw);
+  } else if (beardId === 'beard_goatee') {
+    const chin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.14), hairMat);
+    chin.position.set(0, -0.35, 0.4);
+    mount.add(chin);
+    const stache = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.055, 0.1), hairMat);
+    stache.position.set(0, -0.21, 0.43);
+    mount.add(stache);
+  } else if (beardId === 'beard_mustache') {
+    [-1, 1].forEach((side) => {
+      const wing = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.12, 4, 8), hairMat);
+      wing.position.set(side * 0.09, -0.2, 0.45);
+      wing.rotation.set(0, side * -0.25, side * 1.28);
+      mount.add(wing);
+    });
+  } else if (beardId === 'beard_full') {
+    const jaw = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.41, 0.31, 0.24, 16, 1, false, -Math.PI * 0.46, Math.PI * 0.92),
+      hairMat
+    );
+    jaw.position.set(0, -0.33, 0.09);
+    mount.add(jaw);
+    const chin = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), hairMat);
+    chin.scale.set(1.05, 0.9, 0.72);
+    chin.position.set(0, -0.4, 0.35);
+    mount.add(chin);
+  } else if (beardId === 'beard_viking') {
+    const jaw = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.28, 0.28, 16, 1, false, -Math.PI * 0.46, Math.PI * 0.92),
+      hairMat
+    );
+    jaw.position.set(0, -0.34, 0.1);
+    mount.add(jaw);
+    const longBeard = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.46, 8), hairMat);
+    longBeard.rotation.x = Math.PI - 0.12;
+    longBeard.position.set(0, -0.52, 0.38);
+    mount.add(longBeard);
+  }
+
+  // --- 3. 3D GEAR & PRO ACCESSORIES ---
   if (gearId === 'gear_glasses') {
     const frame = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.3, metalness: 0.5 });
     const lens = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.1, metalness: 0.7, transparent: true, opacity: 0.72 });
@@ -440,6 +567,25 @@ export function applyHeadAccessories(glbRig, equipped = {}) {
     band.rotation.x = Math.PI / 2;
     band.position.set(0, 0.15, 0);
     mount.add(band);
+  } else if (gearId === 'gear_mask') {
+    const carbon = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.32, metalness: 0.65 });
+    const trim = new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.25, metalness: 0.5 });
+    const mask = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.4, 0.22, 16, 1, false, -Math.PI * 0.36, Math.PI * 0.72),
+      carbon
+    );
+    mask.position.set(0, -0.03, 0.08);
+    mount.add(mask);
+    const noseBridge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.08), trim);
+    noseBridge.position.set(0, -0.04, 0.46);
+    mount.add(noseBridge);
+  } else if (gearId === 'gear_captain' && glbRig.armMount) {
+    const band = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.24, 0.22, 14),
+      new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.35, metalness: 0.25 })
+    );
+    band.rotation.z = Math.PI / 2 - 0.64;
+    glbRig.armMount.add(band);
   } else if (gearId === 'gear_headset') {
     const body = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.4, metalness: 0.4 });
     const neon = new THREE.MeshBasicMaterial({ color: '#84cc16' });

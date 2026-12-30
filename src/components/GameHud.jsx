@@ -26,6 +26,7 @@ import PlayerCard from './PlayerCard';
 import { assetPath } from '../engine/assetPath';
 import { computePlayerAttributes } from '../engine/progression';
 import { getKitAppearance } from '../engine/playerPortrait';
+import lockerData from '../data/lockerData.json';
 
 export default function GameHud({
   hud,
@@ -155,6 +156,10 @@ export default function GameHud({
       ? (isEs ? 'RAZO' : 'DRIVEN')
       : hud.chargeType === 'cross'
       ? (isEs ? 'CENTRO' : 'CROSS')
+      : hud.chargeType === 'through'
+      ? (isEs ? 'FILTRADO' : 'THROUGH')
+      : hud.chargeType === 'pass'
+      ? (isEs ? 'PASE' : 'PASS')
       : (isEs ? 'TIRO' : 'SHOOT');
 
   const paceBarPct = hud.isSprinting
@@ -456,19 +461,34 @@ export default function GameHud({
       )}
 
       {/* EA FC BROADCAST GOAL BANNER WITH PLAYER CARD */}
-      {hud.phase === 'goal' && hud.lastGoalInfo && (
+      {hud.phase === 'goal' && hud.lastGoalInfo && (() => {
+        const isHumanScorer = !!hud.lastGoalInfo.scorerIsHuman;
+        const botSeed = (hud.lastGoalInfo.scorerName || 'BOT').split('').reduce((s, ch) => s + ch.charCodeAt(0), 0);
+        const botCardPool = ['bronze_geom', 'silver_geom', 'gold_geom'];
+        const botCardId = botCardPool[botSeed % botCardPool.length];
+        const botCard = lockerData.cardFamilies.find((c) => c.id === botCardId) || lockerData.cardFamilies[1];
+        const botOvr = 74 + (botSeed % 8);
+        const botStats = {
+          pac: 75 + (botSeed % 7),
+          sho: 73 + ((botSeed * 3) % 8),
+          pas: 72 + ((botSeed * 5) % 8),
+          dri: 74 + ((botSeed * 7) % 8),
+          def: 58 + ((botSeed * 2) % 16),
+          phy: 71 + ((botSeed * 11) % 8),
+        };
+        return (
         <div className="animate-goal-flash fixed bottom-32 left-1/2 z-30 flex w-[94%] max-w-lg -translate-x-1/2 items-center gap-3 overflow-hidden rounded-xl border border-white/25 bg-[#080f1d]/92 p-2.5 shadow-[0_24px_64px_rgba(0,0,0,0.75)] backdrop-blur-xl">
-          {/* Show PlayerCard on Goal! */}
+          {/* Show PlayerCard on Goal! Bots strictly use standard Bronze/Silver/Gold tiers, never the player's Special Card */}
           <div className="shrink-0">
             <PlayerCard
-              card={attr.card}
-              ovr={hud.lastGoalInfo.scorerIsHuman ? attr.ovr : 80}
+              card={isHumanScorer ? attr.card : botCard}
+              ovr={isHumanScorer ? attr.ovr : botOvr}
               position={hud.lastGoalInfo.scorerRole || posShort}
-              name={(hud.lastGoalInfo.scorerIsHuman ? customPlayerName : hud.lastGoalInfo.scorerName || 'SCORER').slice(0, 14)}
-              stats={attr.stats}
+              name={(isHumanScorer ? customPlayerName : hud.lastGoalInfo.scorerName || 'SCORER').slice(0, 14)}
+              stats={isHumanScorer ? attr.stats : botStats}
               team={hud.lastGoalInfo.scorerTeam || kit.team}
               isKeeper={!!hud.lastGoalInfo.scorerIsKeeper}
-              equipped={hud.lastGoalInfo.scorerIsHuman ? safeProfile.equipped : {}}
+              equipped={isHumanScorer ? safeProfile.equipped : {}}
               pose="bust"
               size="sm"
             />
@@ -505,7 +525,8 @@ export default function GameHud({
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* CINEMATIC FIFA GOAL REPLAY OVERLAY */}
       {hud.phase === 'replay' && (

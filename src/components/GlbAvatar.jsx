@@ -22,7 +22,7 @@ export default function GlbAvatar({
       if (active && dataUrl) setUrl(dataUrl);
     });
     return () => { active = false; };
-  }, [team, isKeeper, equipped?.head, equipped?.gear]);
+  }, [team, isKeeper, equipped?.head, equipped?.beard, equipped?.gear, equipped?.hairColor]);
 
   if (!url) {
     return (

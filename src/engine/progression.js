@@ -23,7 +23,9 @@ export const DEFAULT_PROFILE = {
   unlockedCards: ['bronze_geom'],
   unlockedItems: lockerData.items.filter((i) => i.defaultUnlocked).map((i) => i.id),
   equipped: {
-    head: 'hair_spiky',
+    head: 'hair_fade',
+    beard: 'beard_none',
+    hairColor: '#18181b',
     gear: 'gear_none',
     boots: 'boot_red_pro',
     kits: 'kit_red_home',
@@ -31,7 +33,9 @@ export const DEFAULT_PROFILE = {
     goalFx: 'fx_confetti',
   },
   lastLoadout: {
-    head: 'hair_spiky',
+    head: 'hair_fade',
+    beard: 'beard_stubble',
+    hairColor: '#18181b',
     gear: 'gear_glasses',
     boots: 'boot_red_pro',
     kits: 'kit_red_home',

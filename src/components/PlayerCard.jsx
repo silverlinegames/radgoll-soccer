@@ -34,7 +34,7 @@ export default function PlayerCard({
       if (active && url) setPortraitUrl(url);
     });
     return () => { active = false; };
-  }, [team, isKeeper, equipped?.head, equipped?.gear, pose]);
+  }, [team, isKeeper, equipped?.head, equipped?.beard, equipped?.gear, equipped?.hairColor, pose]);
 
   const theme = card?.theme || {
     bg: 'linear-gradient(155deg, #f5d87e 0%, #d4a63d 52%, #8e6816 100%)',

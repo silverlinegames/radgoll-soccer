@@ -962,7 +962,13 @@ export class RagdollSoccerEngine {
         this.doKeeperPunt(p);
         break;
       case 'pass':
-        this.doGroundPass(p, !!d.through, !!d.driven, !!d.lobbed);
+        this.doGroundPass(p, !!d.through, !!d.driven, !!d.lobbed, d.power ?? null);
+        break;
+      case 'passStart':
+        this.startPassCharge(p, !!d.through, !!d.driven, !!d.lobbed);
+        break;
+      case 'passRelease':
+        this.releasePass(p);
         break;
       case 'fakeShot':
         this.doFakeShot(p);
@@ -1286,20 +1292,20 @@ export class RagdollSoccerEngine {
           } else {
             this._mpDispatch('jump', () => { this.doJump(p); p.gkCatchWindow = 0.5; }, { gkCatch: true });
           }
-        } else if (p.isCharging) {
+        } else if (p.isCharging && p.kickShotType !== 'pass' && p.kickShotType !== 'through') {
           // FIFA 22 Fake Shot (B -> A / Click -> J): cancels shot with slick cut feint!
           this._mpDispatch('fakeShot', () => this.doFakeShot(p));
         } else if (this.ballCarrier && this.ballCarrier.team === p.team && this.ballCarrier !== p) {
           this._mpDispatch('callPass', () => this.callForBall(p));
         } else {
           const driven = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-          this._mpDispatch('pass', () => this.doGroundPass(p, false, driven), { through: false, driven, lobbed: false });
+          this._mpDispatch('passStart', () => this.startPassCharge(p, false, driven, false), { through: false, driven, lobbed: false });
         }
       }
       if (code === 'KeyU' && !e.repeat) {
         const driven = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
         const lobbed = e.altKey;
-        this._mpDispatch('pass', () => this.doGroundPass(p, true, driven, lobbed), { through: true, driven, lobbed });
+        this._mpDispatch('passStart', () => this.startPassCharge(p, true, driven, lobbed), { through: true, driven, lobbed });
       }
       if (code === 'KeyC' && !e.repeat) {
         if (p.isKeeper && this.isPlayerInOwnBox(p)) {
@@ -1381,10 +1387,15 @@ export class RagdollSoccerEngine {
       this.keys.delete(code);
       const p = this.humanPlayer;
       if (this.mpRole === 'client') {
-        if ((code === 'Space' || code === 'KeyC' || code === 'KeyP') && p?.isCharging) {
+        if ((code === 'KeyJ' || code === 'KeyU') && p?.isCharging && (p.kickShotType === 'pass' || p.kickShotType === 'through')) {
+          this.mpRoom?.sendAction('passRelease');
+        } else if ((code === 'Space' || code === 'KeyC' || code === 'KeyP') && p?.isCharging) {
           this.mpRoom?.sendAction('kickRelease');
         }
         return;
+      }
+      if ((code === 'KeyJ' || code === 'KeyU') && p?.isCharging && (p.kickShotType === 'pass' || p.kickShotType === 'through')) {
+        this.releasePass(p);
       }
       if (code === 'Space' && p?.isCharging && !p.kickIsLob) {
         this.releaseKick(p);
@@ -1422,13 +1433,13 @@ export class RagdollSoccerEngine {
           const isFlair = this.keys.has('KeyR');
           const isFinesse = !isChip && !isPower && (this.curveLatched || this.keys.has('KeyQ') || this.keys.has('KeyE') || Math.abs(this.manualCurve) > 0.14);
           const distToBall = hp.pos.distanceTo(this.ball.pos);
-          // Acrobatic shots on combo (R+Click = Bicycle, Q/E+R+Click = Scorpion) or automatic Header on high balls!
-          if (isFlair && distToBall < this.config.player.kickReach + 2.4) {
+          // Pre-ball or on-ball Acrobatic shots (R+Click = Bicycle, Q/E+R+Click = Scorpion) & Aerial Headers BEFORE touching ball!
+          if (isFlair && distToBall < 26.0) {
             const acroType = isFinesse ? 'scorpion' : 'bicycle';
             this._mpDispatch('acrobat', () => this.executeAcrobaticShot(hp, acroType), { type: acroType });
             return;
           }
-          if (!isChip && !isPower && this.ballCarrier !== hp && this.ball.pos.y > 1.75 && distToBall < this.config.player.kickReach + 1.8) {
+          if (!isChip && !isPower && this.ballCarrier !== hp && this.ball.pos.y > 1.2 && distToBall < 24.0) {
             this._mpDispatch('acrobat', () => this.executeAcrobaticShot(hp, 'header'), { type: 'header' });
             return;
           }
@@ -1440,12 +1451,12 @@ export class RagdollSoccerEngine {
         this.mouseDownRight = true;
         if (this.humanPlayer && this.phase === 'playing') {
           const hp = this.humanPlayer;
-          if (hp.isCharging) {
+          if (hp.isCharging && hp.kickShotType !== 'pass' && hp.kickShotType !== 'through') {
             // FIFA 22 Fake Shot (B -> A / Left -> Right click)
             this._mpDispatch('fakeShot', () => this.doFakeShot(hp));
           } else {
             const driven = e.shiftKey || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-            this._mpDispatch('pass', () => this.doGroundPass(hp, false, driven, false), { through: false, driven, lobbed: false });
+            this._mpDispatch('passStart', () => this.startPassCharge(hp, false, driven, false), { through: false, driven, lobbed: false });
           }
         }
       } else if (e.button === 1) {
@@ -1464,11 +1475,20 @@ export class RagdollSoccerEngine {
           }
           return;
         }
-        if (this.humanPlayer?.isCharging && !this.humanPlayer.kickIsLob) {
+        if (this.humanPlayer?.isCharging && !this.humanPlayer.kickIsLob && this.humanPlayer.kickShotType !== 'pass' && this.humanPlayer.kickShotType !== 'through') {
           this.releaseKick(this.humanPlayer);
         }
       } else if (e.button === 2) {
         this.mouseDownRight = false;
+        if (this.mpRole === 'client') {
+          if (this.humanPlayer?.isCharging && (this.humanPlayer.kickShotType === 'pass' || this.humanPlayer.kickShotType === 'through')) {
+            this.mpRoom?.sendAction('passRelease');
+          }
+          return;
+        }
+        if (this.humanPlayer?.isCharging && (this.humanPlayer.kickShotType === 'pass' || this.humanPlayer.kickShotType === 'through')) {
+          this.releasePass(this.humanPlayer);
+        }
       } else if (e.button === 1) {
         this.isDraggingCam = false;
       }
@@ -1758,55 +1778,57 @@ export class RagdollSoccerEngine {
     }
 
     // B / Circle (1):
-    // - WITH BALL: Shoot (LB/Curve=Finesse, RB=Chip, LB+RB=Low Driven, LT=Bicycle, LT+LB=Scorpion, High=Header)
+    // - WITH BALL OR INCOMING AERIAL BALL: Shoot (LB/Curve=Finesse, RB=Chip, LT=Bicycle, LT+LB=Scorpion, Airborne=Header!)
     // - TEAMMATE HAS BALL: Request pass!
     // - DEFENDING: Stand Tackle / Poke
     if (justPressed(1)) {
+      const distB = p.pos.distanceTo(this.ball.pos);
       if (this.timedWindow && this.settings.timedFinishing) {
         this._mpDispatch('timed', () => this.resolveTimedFinishing());
+      } else if (ltHeld && distB < 26.0 && !teamHasBall) {
+        const acro = lbHeld ? 'scorpion' : 'bicycle';
+        this._mpDispatch('acrobat', () => this.executeAcrobaticShot(p, acro), { type: acro });
+      } else if (!ownsBall && !teamHasBall && this.ball.pos.y > 1.2 && distB < 24.0) {
+        this._mpDispatch('acrobat', () => this.executeAcrobaticShot(p, 'header'), { type: 'header' });
       } else if (hasPossession) {
-        if (ltHeld) {
-          const acro = lbHeld ? 'scorpion' : 'bicycle';
-          this._mpDispatch('acrobat', () => this.executeAcrobaticShot(p, acro), { type: acro });
-        } else if (this.ballCarrier !== p && this.ball.pos.y > 1.75) {
-          this._mpDispatch('acrobat', () => this.executeAcrobaticShot(p, 'header'), { type: 'header' });
-        } else {
-          const isPower = rbHeld && lbHeld;
-          const isFinesse = !isPower && (this.curveLatched || lbHeld || Math.abs(this.manualCurve) > 0.14);
-          const shotType = isPower ? 'powerShot' : rbHeld ? 'chip' : isFinesse ? 'finesse' : 'normal';
-          this._mpDispatch('kickStart', () => this.startKickCharge(p, rbHeld && !lbHeld, shotType), { isLob: rbHeld && !lbHeld, shotType });
-        }
+        const isPower = rbHeld && lbHeld;
+        const isFinesse = !isPower && (this.curveLatched || lbHeld || Math.abs(this.manualCurve) > 0.14);
+        const shotType = isPower ? 'powerShot' : rbHeld ? 'chip' : isFinesse ? 'finesse' : 'normal';
+        this._mpDispatch('kickStart', () => this.startKickCharge(p, rbHeld && !lbHeld, shotType), { isLob: rbHeld && !lbHeld, shotType });
       } else if (teamHasBall) {
         this._mpDispatch('callPass', () => this.callForBall(p));
       } else {
         this._mpDispatch('poke', () => this.doPoke(p));
       }
     }
-    if (justReleased(1) && (p.isCharging || this.mpRole === 'client')) {
+    if (justReleased(1) && ((p.isCharging && p.kickShotType !== 'pass' && p.kickShotType !== 'through') || this.mpRole === 'client')) {
       this._mpDispatch('kickRelease', () => this.releaseKick(p));
     }
 
     // A / Cross (0):
-    // - WITH BALL: Ground Pass (LB+A = Driven Pass!) / Fake Shot (while charging)
+    // - WITH BALL: Manual Charged Pass (LB+A = Driven Pass!) / Fake Shot (while charging Shot)
     // - TEAMMATE HAS BALL: Request Pass immediately!
     // - DEFENDING: Hold A = Active Contain + tap = Stand Tackle
     if (justPressed(0)) {
-      if (p.isCharging) {
+      if (p.isCharging && p.kickShotType !== 'pass' && p.kickShotType !== 'through') {
         this._mpDispatch('fakeShot', () => this.doFakeShot(p));
       } else if (hasPossession) {
-        this._mpDispatch('pass', () => this.doGroundPass(p, false, lbHeld), { through: false, driven: lbHeld, lobbed: false });
+        this._mpDispatch('passStart', () => this.startPassCharge(p, false, lbHeld, false), { through: false, driven: lbHeld, lobbed: false });
       } else if (teamHasBall) {
         this._mpDispatch('callPass', () => this.callForBall(p));
       } else {
         this._mpDispatch('poke', () => this.doPoke(p));
       }
     }
+    if (justReleased(0) && (p.isCharging && p.kickShotType === 'pass' || this.mpRole === 'client' && p.kickShotType === 'pass')) {
+      this._mpDispatch('passRelease', () => this.releasePass(p));
+    }
 
     // X / Square (2):
-    // - WITH BALL: Cross
+    // - WITH BALL: Manual Cross
     // - DEFENDING: Slide Tackle
     if (justPressed(2)) {
-      if (p.isCharging) {
+      if (p.isCharging && p.kickShotType !== 'pass' && p.kickShotType !== 'through') {
         this._mpDispatch('fakeShot', () => this.doFakeShot(p));
       } else if (hasPossession) {
         this._mpDispatch('kickStart', () => this.startKickCharge(p, true, 'cross'), { isLob: true, shotType: 'cross' });
@@ -1819,11 +1841,14 @@ export class RagdollSoccerEngine {
     }
 
     // Y / Triangle (3):
-    // - WITH BALL: Through Ball (RB+Y = Lobbed, LB+Y = Driven)
+    // - WITH BALL: Manual Charged Through Ball (RB+Y = Lobbed, LB+Y = Driven)
     // - TEAMMATE HAS BALL or DEFENDING: Call for Pass
     if (justPressed(3)) {
-      if (hasPossession) this._mpDispatch('pass', () => this.doGroundPass(p, true, lbHeld, rbHeld), { through: true, driven: lbHeld, lobbed: rbHeld });
+      if (hasPossession) this._mpDispatch('passStart', () => this.startPassCharge(p, true, lbHeld, rbHeld), { through: true, driven: lbHeld, lobbed: rbHeld });
       else this._mpDispatch('callPass', () => this.callForBall(p));
+    }
+    if (justReleased(3) && (p.isCharging && p.kickShotType === 'through' || this.mpRole === 'client' && p.kickShotType === 'through')) {
+      this._mpDispatch('passRelease', () => this.releasePass(p));
     }
 
     // LT / L2 (6): Cancel shot charge (also Jockey/Shield held in stepPhysics!)
@@ -1841,6 +1866,27 @@ export class RagdollSoccerEngine {
   }
 
   // --- PLAYER ACTIONS (FIFA STYLE) ---
+
+  getManualAimDirection(p) {
+    if (p.isRemoteHuman) {
+      const ri = this.remoteInputs.get(p.peerId);
+      if (ri && (Math.abs(ri.mx || 0) > 0.1 || Math.abs(ri.mz || 0) > 0.1)) {
+        return new THREE.Vector3(ri.mx, 0, ri.mz).normalize();
+      }
+      if (ri && typeof ri.cy === 'number') {
+        return new THREE.Vector3(Math.sin(ri.cy), 0, Math.cos(ri.cy)).normalize();
+      }
+      return p.getForwardVector();
+    }
+    if (!p.isHuman) return p.getForwardVector();
+    // Skill-based MANUAL aim: uses directional stick / WASD if pressed, otherwise exact camera look!
+    const move = this.getHumanMoveDir(p);
+    if (move.lengthSq() > 0.06) return move.clone().normalize();
+    if (this.settings.cameraMode === 'follow') {
+      return new THREE.Vector3(Math.sin(this.camYaw), 0, Math.cos(this.camYaw)).normalize();
+    }
+    return p.getForwardVector();
+  }
 
   getAimDirection(p) {
     if (p.isRemoteHuman) {
@@ -2031,20 +2077,99 @@ export class RagdollSoccerEngine {
     this.emitHud();
   }
 
-  doGroundPass(p, isThrough = false, isDriven = false, isLobbed = false) {
-    if (p.isRagdoll || p.isSliding) return;
+  startPassCharge(p, isThrough = false, isDriven = false, isLobbed = false) {
+    if (!p || p.isRagdoll || p.isSliding) return;
     const distToBall = p.pos.distanceTo(this.ball.pos);
-    if (distToBall > this.config.player.passReach + 1.2) {
+    if (distToBall > this.config.player.passReach + 1.8) {
       if (this.ballCarrier && this.ballCarrier.team === p.team && this.ballCarrier !== p) {
         this.callForBall(p);
-      } else if (p.isHuman && distToBall <= this.config.player.passReach + 8.5) {
-        // First-time FIFA pass buffer: executes crisp one-touch pass the instant player reaches ball!
+      } else if (p.isHuman && distToBall <= this.config.player.passReach + 9.0) {
         this.bufferedAction = {
           type: 'pass',
           isThrough,
           isDriven,
           isLobbed,
-          expires: this.simTime + 0.34,
+          powerNorm: 0.42,
+          expires: this.simTime + 0.36,
+        };
+      } else {
+        this.callForBall(p);
+      }
+      return;
+    }
+    p.isCharging = true;
+    p.kickIsLob = !!isLobbed;
+    p.kickShotType = isThrough ? 'through' : 'pass';
+    this.kickShotType = p.kickShotType;
+    p.passOpts = { isThrough: !!isThrough, isDriven: !!isDriven, isLobbed: !!isLobbed };
+    p.kickCharge = 0.24;
+    p.kickCurve = this.manualCurve;
+  }
+
+  releasePass(p) {
+    if (!p || !p.isCharging || (p.kickShotType !== 'pass' && p.kickShotType !== 'through')) return;
+    const opts = p.passOpts || {};
+    const powerNorm = p.kickCharge;
+    p.isCharging = false;
+    p.kickCharge = 0;
+    p.passOpts = null;
+    sound.updateChargeTone(false);
+    this.doGroundPass(p, !!opts.isThrough, !!opts.isDriven, !!opts.isLobbed, powerNorm);
+  }
+
+  computePassVector(p, powerNorm = 0.42, isThrough = false, isDriven = false, isLobbed = false) {
+    const aimDir = this.getManualAimDirection(p);
+    const kc = this.config.kick;
+    const passDir = aimDir.clone();
+
+    // Subtle 4-degree laser precision assist ONLY if player aimed nearly dead-on a teammate (zero auto-lock!)
+    let bestAligned = null;
+    let bestDot = 0.992;
+    for (const mate of this.players) {
+      if (mate === p || mate.team !== p.team) continue;
+      const toM = mate.pos.clone().sub(this.ball.pos).setY(0);
+      const d = toM.length();
+      if (d < 4 || d > 135) continue;
+      const dir = toM.divideScalar(d);
+      const dot = dir.dot(aimDir);
+      if (dot > bestDot) {
+        bestDot = dot;
+        bestAligned = dir;
+      }
+    }
+    if (bestAligned) {
+      passDir.lerp(bestAligned, 0.45).normalize();
+    }
+
+    const baseMin = isThrough ? 30 : kc.passMinPower || 28;
+    const baseMax = (isThrough ? 72 : kc.passMaxPower || 68) * (isDriven ? 1.18 : 1.0);
+    const targetSpeed = THREE.MathUtils.lerp(baseMin, baseMax, THREE.MathUtils.clamp(powerNorm, 0.15, 1));
+    const lift = isLobbed ? THREE.MathUtils.lerp(13.5, 23.0, powerNorm) : isThrough ? 0.95 : 0.22;
+    const curveSpin = -this.manualCurve * 12;
+
+    return {
+      vel: new THREE.Vector3(passDir.x * targetSpeed, lift, passDir.z * targetSpeed),
+      spin: new THREE.Vector3(isLobbed ? -6.5 : -1.8, curveSpin, 0),
+      passDir,
+      targetSpeed,
+    };
+  }
+
+  doGroundPass(p, isThrough = false, isDriven = false, isLobbed = false, powerOverride = null) {
+    if (p.isRagdoll || p.isSliding) return;
+    const distToBall = p.pos.distanceTo(this.ball.pos);
+    if (distToBall > this.config.player.passReach + 1.8) {
+      if (this.ballCarrier && this.ballCarrier.team === p.team && this.ballCarrier !== p) {
+        this.callForBall(p);
+      } else if (p.isHuman && distToBall <= this.config.player.passReach + 9.0) {
+        // First-time FIFA pass buffer: executes crisp one-touch manual pass the instant player reaches ball!
+        this.bufferedAction = {
+          type: 'pass',
+          isThrough,
+          isDriven,
+          isLobbed,
+          powerNorm: powerOverride ?? 0.45,
+          expires: this.simTime + 0.36,
         };
       } else {
         this.callForBall(p);
@@ -2052,102 +2177,15 @@ export class RagdollSoccerEngine {
       return;
     }
 
-    // AUTHENTIC FIFA 22 ASSISTED PASS / DRIVEN PASS / THROUGH BALL / LOBBED THROUGH:
-    // Picks best teammate by aim cone + distance + open passing lane (avoids blockers).
-    // Solves exact launch speed from real turf rolling friction (d = v0*T - 0.5*a*T²)!
-    const aimDir = this.getAimDirection(p);
-    const attackX = p.team === 'blue' ? 1 : -1;
-    const bc = this.config.ball;
-    const kc = this.config.kick;
-    const g = Math.abs(this.config.physics.gravity);
-    const rollA = bc.rollingDecel ?? 6.2;
+    const powerNorm = powerOverride ?? (isDriven ? 0.78 : isThrough ? 0.56 : 0.42);
+    const { vel, spin, passDir } = this.computePassVector(p, powerNorm, isThrough, isDriven, isLobbed);
+    p.targetYaw = Math.atan2(passDir.x, passDir.z);
 
-    let bestMate = null;
-    let bestScore = -999;
-    let laneBlockSide = 0;
-
-    for (const mate of this.players) {
-      if (mate === p || mate.team !== p.team) continue;
-      const toMate = mate.pos.clone().sub(p.pos);
-      toMate.y = 0;
-      const dist = toMate.length();
-      if (dist < 4.5 || dist > 155) continue;
-      const dir = toMate.clone().divideScalar(dist);
-      const dot = dir.dot(aimDir);
-      if (dot < -0.2) continue;
-
-      let lanePenalty = 0;
-      let sideAccum = 0;
-      for (const opp of this.players) {
-        if (opp.team === p.team || opp.isRagdoll) continue;
-        const rel = opp.pos.clone().sub(p.pos);
-        rel.y = 0;
-        const proj = rel.dot(dir);
-        if (proj > 2 && proj < dist - 2) {
-          const perpVec = rel.clone().addScaledVector(dir, -proj);
-          const perpD = perpVec.length();
-          if (perpD < 7.5) {
-            lanePenalty += (7.5 - perpD) * 0.25;
-            sideAccum += perpVec.x * -dir.z + perpVec.z * dir.x;
-          }
-        }
-      }
-
-      const fwdBonus = isThrough ? Math.max(0, (mate.pos.x - p.pos.x) * attackX) * 0.036 : 0;
-      const score = dot * 3.6 - dist * 0.009 + fwdBonus - lanePenalty * (isLobbed ? 0.2 : 1);
-      if (score > bestScore) {
-        bestScore = score;
-        bestMate = mate;
-        laneBlockSide = Math.sign(sideAccum);
-      }
-    }
-
-    let passDir = aimDir.clone();
-    let targetSpeed = isDriven ? 54 : isThrough ? 44 : 40;
-    let lift = isLobbed ? 19.5 : isThrough ? 0.85 : 0.24;
-    let curveSpin = 0;
-
-    if (bestMate) {
-      const targetPos = bestMate.pos.clone();
-      const approxDist = Math.max(8, bestMate.pos.distanceTo(this.ball.pos));
-      const baseSpd = isDriven ? 64 : isLobbed ? 46 : isThrough ? 48 : 44;
-      const flightT = THREE.MathUtils.clamp(approxDist / baseSpd, isDriven ? 0.26 : 0.36, isLobbed ? 1.4 : 1.05);
-
-      if (isThrough) {
-        // Through ball cleanly leads the running teammate into open attacking space!
-        targetPos.addScaledVector(bestMate.vel, flightT * 0.96);
-        targetPos.x += attackX * (isLobbed ? 15.0 : 12.5);
-      } else {
-        targetPos.addScaledVector(bestMate.vel, flightT * 0.42);
-      }
-      const delta = targetPos.sub(this.ball.pos);
-      delta.y = 0;
-      const d = Math.max(6, delta.length());
-      passDir = delta.divideScalar(d);
-
-      if (isLobbed) {
-        // Exact ballistic arc dropping softly ahead of runner!
-        const tAir = THREE.MathUtils.clamp(d / 46, 0.72, 1.42);
-        targetSpeed = THREE.MathUtils.clamp((d / tAir) * 1.08, 28, 62);
-        lift = THREE.MathUtils.clamp((0.8 + 0.5 * g * tAir * tAir) / tAir, 14, 27);
-        curveSpin = laneBlockSide * 4.5;
-      } else {
-        // Turf-friction compensated initial speed: ball arrives crisply right at receiver's feet!
-        const idealT = THREE.MathUtils.clamp(d / (isDriven ? 62 : 44), 0.28, 1.08);
-        const solvedV = d / idealT + 0.5 * rollA * idealT + (isThrough ? 4.5 : 2.5);
-        const maxP = kc.passMaxPower * (isDriven ? 1.24 : 1.0);
-        targetSpeed = THREE.MathUtils.clamp(solvedV, kc.passMinPower, maxP);
-        lift = isDriven ? 0.16 : isThrough ? THREE.MathUtils.clamp(d * 0.025, 0.45, 1.9) : 0.22;
-        if (laneBlockSide !== 0) curveSpin = -laneBlockSide * 9.5;
-      }
-      p.targetYaw = Math.atan2(passDir.x, passDir.z);
-    }
-
-    this.ball.vel.set(passDir.x * targetSpeed, lift, passDir.z * targetSpeed);
+    this.ball.vel.copy(vel);
     if (this.ballCarrier === p) this.ballCarrier = null;
     p.kickLockTimer = 0.34;
     this.stealCooldown = 0.08;
-    this.ball.spin.set(isLobbed ? -7.5 : -2.0, curveSpin, 0);
+    this.ball.spin.copy(spin);
     this.recordTouch(p, true);
     p.passAnimTimer = 0.24;
     p.isCharging = false;
@@ -2155,7 +2193,7 @@ export class RagdollSoccerEngine {
       this.manualCurve = 0;
       this.curveLatched = false;
     }
-    sound.playKick(isDriven ? 0.62 : isLobbed ? 0.58 : 0.42, isDriven, isLobbed);
+    sound.playKick(isDriven ? 0.62 : isLobbed ? 0.58 : 0.4 + powerNorm * 0.22, isDriven, isLobbed);
     this.particles.emit(this.ball.pos, 7, { color: ['#1ce5b0', '#e2e8f0'], speed: 4.5, upSpeed: 2.2, size: 0.11 });
   }
 
@@ -2233,44 +2271,18 @@ export class RagdollSoccerEngine {
       };
     }
 
-    // 2. REVERSE-ENGINEERED FIFA 22 ASSISTED CROSS (isLob):
-    // Power bar chooses Near Post (low) / Center Striker (mid) / Far Post (high)!
+    // 2. MANUAL AIMED CROSS (isLob):
+    // Fires strictly in your aimed stick/camera direction — zero automatic teammate lock-on!
     if (isLob) {
-      let target = new THREE.Vector3(
-        attackDir * (halfL - 22),
-        2.3,
-        THREE.MathUtils.lerp(-Math.sign(this.ball.pos.z || 1) * -8, Math.sign(this.ball.pos.z || 1) * -10, powerNorm)
-      );
-      let bestCrossScore = -999;
-      for (const mate of this.players) {
-        if (mate === p || mate.team !== p.team || mate.isKeeper) continue;
-        const dist = mate.pos.distanceTo(p.pos);
-        if (dist < 14 || dist > 165) continue;
-        const forward = (mate.pos.x - p.pos.x) * attackDir > 0;
-        // Near-post bias at low power, far-post bias at high power!
-        const desiredZ = THREE.MathUtils.lerp(Math.sign(this.ball.pos.z || 1) * 8, -Math.sign(this.ball.pos.z || 1) * 10, powerNorm);
-        const score = (forward ? 40 : 0) - Math.abs(mate.pos.x - attackDir * (halfL - 24)) * 0.45 - Math.abs(mate.pos.z - desiredZ) * 0.65;
-        if (score > bestCrossScore) {
-          bestCrossScore = score;
-          target.copy(mate.pos).addScaledVector(mate.vel, 0.72);
-          target.y = 2.4;
-        }
-      }
-      const delta = target.clone().sub(this.ball.pos);
-      delta.y = 0;
-      const dist = Math.max(14, delta.length());
-      const flightT = THREE.MathUtils.clamp(dist / 52, 0.65, 1.38);
-      const vx = (delta.x / flightT) * 1.07;
-      const vz = (delta.z / flightT) * 1.07;
-      // Ballistic arc compensating air drag so cross arcs nicely above defenders onto striker's head!
-      const vy = THREE.MathUtils.clamp(
-        ((target.y - this.ball.pos.y + 0.5 * g * flightT * flightT) / flightT) * 1.18 + 2.2,
-        kc.crossMinLift,
-        kc.crossMaxLift
-      );
-      const curlSign = curveVal !== 0 ? -Math.sign(curveVal) : -Math.sign(this.ball.pos.z || 1) * attackDir;
-      const spin = new THREE.Vector3(-3.0, curlSign * (kc.finesseCurveSpin * 0.75), 0);
-      const vel = new THREE.Vector3(vx, vy, vz);
+      const aimDir = this.getManualAimDirection(p);
+      const dist = THREE.MathUtils.lerp(28, 72, THREE.MathUtils.clamp(powerNorm, 0.1, 1));
+      const speed = THREE.MathUtils.lerp(32, 62, THREE.MathUtils.clamp(powerNorm, 0.1, 1));
+      const vy = THREE.MathUtils.lerp(kc.crossMinLift || 13.5, kc.crossMaxLift || 25.0, THREE.MathUtils.clamp(powerNorm, 0.1, 1));
+      const target = this.ball.pos.clone().addScaledVector(aimDir, dist);
+      target.y = 2.2;
+      const curlSign = curveVal !== 0 ? -Math.sign(curveVal) * Math.min(1, Math.abs(curveVal)) : 0;
+      const spin = new THREE.Vector3(-4.2, curlSign * (kc.finesseCurveSpin * 0.8), 0);
+      const vel = new THREE.Vector3(aimDir.x * speed, vy, aimDir.z * speed);
       return { vel, spin, inSweet, totalPower: vel.length(), targetPoint: target };
     }
 
@@ -2410,6 +2422,10 @@ export class RagdollSoccerEngine {
 
   releaseKick(p) {
     if (!p.isCharging) return;
+    if (p.kickShotType === 'pass' || p.kickShotType === 'through') {
+      this.releasePass(p);
+      return;
+    }
     const powerNorm = p.kickCharge;
     const isLob = p.kickIsLob;
     const curveVal = p.kickCurve;
@@ -2449,7 +2465,26 @@ export class RagdollSoccerEngine {
   executeAcrobaticShot(p, type = 'bicycle') {
     if (!p || p.isRagdoll || p.isSliding) return;
     const dist = p.pos.distanceTo(this.ball.pos);
-    if (dist > this.config.player.kickReach + 2.8) return;
+    // Allow triggering Header / Bicycle / Scorpion BEFORE possessing the ball while ball is flying toward you!
+    if (dist > this.config.player.kickReach + 3.1) {
+      if (dist <= 26.0 && this.ballCarrier !== p) {
+        p.pendingAcrobat = { type, expires: this.simTime + 0.72 };
+        const toB = this.ball.pos.clone().sub(p.pos).setY(0);
+        if (toB.lengthSq() > 0.1) {
+          toB.normalize();
+          p.vel.x = THREE.MathUtils.lerp(p.vel.x, toB.x * 16, 0.55);
+          p.vel.z = THREE.MathUtils.lerp(p.vel.z, toB.z * 16, 0.55);
+        }
+        if (p.onGround) {
+          p.vel.y = type === 'header' ? 9.2 : 8.2;
+          p.onGround = false;
+        }
+        p.triggerAcrobat(type, 0.72);
+        sound.playSkillMove();
+      }
+      return;
+    }
+    p.pendingAcrobat = null;
 
     const isEs = this.settings.lang === 'es';
     const attackDir = p.team === 'blue' ? 1 : -1;
@@ -2590,11 +2625,22 @@ export class RagdollSoccerEngine {
 
     const dist = p.pos.distanceTo(this.ball.pos);
     if (dist <= this.config.player.pokeReach) {
+      // Active Skill Move dodges & counters reckless tackles!
+      if (this.ballCarrier && this.ballCarrier.team !== p.team && this.ballCarrier.skillTimer > 0) {
+        p.pokeCooldown = 0.75;
+        p.vel.addScaledVector(fwd, -7.5);
+        sound.playSkillMove();
+        this.particles.emit(this.ballCarrier.pos.clone().setY(1.2), 10, { color: ['#d9f94e', '#38bdf8'], speed: 6, upSpeed: 4, size: 0.14 });
+        return;
+      }
       this.ball.vel.copy(fwd).multiplyScalar(this.config.player.pokePower);
       this.ball.vel.y = 3.5;
       this.lastTouchPlayer = p;
       sound.playKick(0.35, false, false);
       this.particles.emit(this.ball.pos, 7, { color: ['#a3e635', '#ffffff'], speed: 5, upSpeed: 4, size: 0.11 });
+    } else {
+      // Whiff penalty rewards disciplined tackling instead of spamming
+      p.pokeCooldown = 0.62;
     }
   }
 
@@ -3137,8 +3183,15 @@ export class RagdollSoccerEngine {
           p.kickCurve = this.manualCurve;
         }
 
+        if (p.pendingAcrobat && this.simTime > p.pendingAcrobat.expires) {
+          p.pendingAcrobat = null;
+        }
+
         if (p.isCharging) {
-          const cDur = p.kickShotType === 'powerShot'
+          const isPassType = p.kickShotType === 'pass' || p.kickShotType === 'through';
+          const cDur = isPassType
+            ? 0.52
+            : p.kickShotType === 'powerShot'
             ? (this.config.kick.powerShotChargeTime || 1.05)
             : this.config.kick.chargeTime;
           p.kickCharge = Math.min(1, p.kickCharge + dt / cDur);
@@ -3148,7 +3201,7 @@ export class RagdollSoccerEngine {
             0.14,
             0.96
           );
-          const inSweet = p.kickCharge >= this.config.kick.sweetSpotMin && p.kickCharge <= this.config.kick.sweetSpotMax;
+          const inSweet = !isPassType && p.kickCharge >= this.config.kick.sweetSpotMin && p.kickCharge <= this.config.kick.sweetSpotMax;
           sound.updateChargeTone(true, p.kickCharge, inSweet);
         }
 
@@ -3168,7 +3221,10 @@ export class RagdollSoccerEngine {
         } else if (moveDir.lengthSq() > 0.04 && !p.isCharging) {
           p.targetYaw = Math.atan2(moveDir.x, moveDir.z);
         } else if (this.settings.cameraMode === 'follow' && p.isCharging) {
-          if (p.kickShotType === 'powerShot') {
+          if (p.kickShotType === 'pass' || p.kickShotType === 'through' || p.kickShotType === 'cross') {
+            const mAim = this.getManualAimDirection(p);
+            p.targetYaw = Math.atan2(mAim.x, mAim.z);
+          } else if (p.kickShotType === 'powerShot') {
             p.targetYaw = this.camYaw;
           } else {
             // While aiming a normal/finesse shot, face cleanly toward the opponent goal mouth!
@@ -3247,7 +3303,35 @@ export class RagdollSoccerEngine {
     }
 
     this.lastAimPoint = null;
-    this.particles.updateTrajectory();
+    const hp = this.humanPlayer;
+    if (hp && this.phase === 'playing') {
+      const dragCfg = {
+        quad: this.config.ball.airDragQuad,
+        lin: this.config.ball.airDragLin,
+        spinDrag: this.config.ball.spinDrag,
+        rollingDecel: this.config.ball.rollingDecel,
+      };
+      if (hp.isCharging) {
+        if (hp.kickShotType === 'pass' || hp.kickShotType === 'through') {
+          const opts = hp.passOpts || {};
+          const pv = this.computePassVector(hp, hp.kickCharge, !!opts.isThrough, !!opts.isDriven, !!opts.isLobbed);
+          this.particles.updateTrajectory(hp.kickShotType, this.ball.pos, pv.vel, pv.spin, this.config.physics.gravity, this.config.ball.magnusStrength, dragCfg);
+        } else {
+          const kv = this.computeKickVector(hp, hp.kickCharge, hp.kickIsLob, hp.kickCurve, hp.kickHeightAdjust);
+          if (kv.targetPoint) this.lastAimPoint = kv.targetPoint.clone();
+          const modeKey = hp.kickShotType === 'finesse' ? 'finesse' : hp.kickShotType === 'powerShot' ? 'powerShot' : hp.kickIsLob ? 'cross' : 'shot';
+          this.particles.updateTrajectory(modeKey, this.ball.pos, kv.vel, kv.spin, this.config.physics.gravity, this.config.ball.magnusStrength, dragCfg);
+        }
+      } else if ((this.curveLatched || Math.abs(this.manualCurve) > 0.14) && (this.ballCarrier === hp || hp.pos.distanceTo(this.ball.pos) < this.config.player.kickReach + 2.6)) {
+        // Live curl preview arc whenever Curve Effect is dialed/latched!
+        const kv = this.computeKickVector(hp, 0.62, false, this.manualCurve, 0.45);
+        this.particles.updateTrajectory('finesse', this.ball.pos, kv.vel, kv.spin, this.config.physics.gravity, this.config.ball.magnusStrength, dragCfg);
+      } else {
+        this.particles.updateTrajectory(false);
+      }
+    } else {
+      this.particles.updateTrajectory(false);
+    }
     this.particles.updateTrail(this.ball.pos, this.ball.vel, this.ball.spin, dt);
   }
 
@@ -3433,6 +3517,16 @@ export class RagdollSoccerEngine {
       return;
     }
 
+    // Pre-timed aerial Header / Bicycle / Scorpion contact BEFORE ball hits the turf!
+    if (p.pendingAcrobat && this.simTime <= p.pendingAcrobat.expires && this.ballCarrier !== p) {
+      if (horizDist < this.config.player.kickReach + 2.9 && Math.abs(dy) < 4.5) {
+        const aType = p.pendingAcrobat.type;
+        p.pendingAcrobat = null;
+        this.executeAcrobaticShot(p, aType);
+        return;
+      }
+    }
+
     // Aerial header / volley (only when ball is truly airborne & not possessed!)
     if (!this.ballCarrier && !p.onGround && horizDist < 2.35 && this.ball.pos.y > 1.45 && dy > 0.6 && dy < 4.1 && p !== this.lastTouchPlayer) {
       const fwd = this.getAimDirection(p);
@@ -3501,7 +3595,22 @@ export class RagdollSoccerEngine {
           }
           return;
         }
-        // Clean FIFA first-touch control! (Give teammates easy receiving!)
+        // Skillful First Touch! Sprinting into a fast incoming pass (>24u) pushes a heavy touch ahead;
+        // slowing down or holding Shield/Agile Dribble cushions cleanly dead at your feet!
+        if (ballSpd > 24 && p.isSprinting && !p.isShielding && !p.isAgileDribble && !p.isKeeper && !(p.isHuman && this.bufferedAction && this.simTime <= this.bufferedAction.expires)) {
+          const touchDir = Math.hypot(p.vel.x, p.vel.z) > 1.2
+            ? this._tmpV1.set(p.vel.x, 0, p.vel.z).normalize()
+            : p.getForwardVector(this._tmpV1);
+          this.ball.vel.set(touchDir.x * 21, 0.55, touchDir.z * 21);
+          this.ball.spin.set(3.5, 0, 0);
+          this.recordTouch(p);
+          p.kickLockTimer = 0.2;
+          this.stealCooldown = 0.12;
+          sound.playBounce(0.45);
+          this.particles.emit(this.ball.pos, 5, { color: ['#d9f94e', '#ffffff'], speed: 4, upSpeed: 2, size: 0.1 });
+          return;
+        }
+        // Clean FIFA first-touch control!
         this.ballCarrier = p;
         this.recordTouch(p);
         this.stealCooldown = 0.2;
@@ -3509,15 +3618,17 @@ export class RagdollSoccerEngine {
           const act = this.bufferedAction;
           this.bufferedAction = null;
           if (act.type === 'pass') {
-            this.doGroundPass(p, act.isThrough, act.isDriven, act.isLobbed);
+            this.doGroundPass(p, act.isThrough, act.isDriven, act.isLobbed, act.powerNorm ?? null);
           } else if (act.type === 'shoot') {
             p.kickShotType = act.shotType || 'normal';
             this.executeKick(p, act.powerNorm, act.isLob, act.curveVal, act.heightNorm);
           }
         }
       } else if (this.ballCarrier !== p && this.ballCarrier.team !== p.team) {
+        // Active Skill Moves create genuine ankle-breaker separation against careless steals!
+        if (this.ballCarrier.skillTimer > 0.12) return;
         // Shielding (L2) & Agile Dribbling (R1) protect the ball tightly against careless lunges!
-        const stealReach = (this.ballCarrier.isShielding || this.ballCarrier.isAgileDribble) ? 1.32 : 1.72;
+        const stealReach = (this.ballCarrier.isShielding || this.ballCarrier.isAgileDribble) ? 1.25 : 1.72;
         if (horizDist < stealReach && !this.ballCarrier.isSliding) {
           this.ballCarrier = p;
           this.recordTouch(p);
@@ -3868,9 +3979,15 @@ export class RagdollSoccerEngine {
       scorerNumber: scorer?.number || 9,
       scorerRole: scorer?.isKeeper
         ? (this.settings.lang === 'es' ? 'POR' : 'GK')
-        : (this.settings.position === 'left' ? (this.settings.lang === 'es' ? 'EI' : 'LW')
-          : this.settings.position === 'right' ? (this.settings.lang === 'es' ? 'ED' : 'RW')
-          : (this.settings.lang === 'es' ? 'DC' : 'ST')),
+        : scorer?.slotRole === 'left'
+        ? (this.settings.lang === 'es' ? 'EI' : 'LW')
+        : scorer?.slotRole === 'right'
+        ? (this.settings.lang === 'es' ? 'ED' : 'RW')
+        : scorer?.slotRole?.startsWith('cm')
+        ? (this.settings.lang === 'es' ? 'MC' : 'CM')
+        : scorer?.slotRole?.startsWith('cb')
+        ? (this.settings.lang === 'es' ? 'DFC' : 'CB')
+        : (this.settings.lang === 'es' ? 'DC' : 'ST'),
       isOwnGoal,
       speedKmh: Math.min(185, Math.max(48, this.lastShotSpeed || Math.round(this.ball.vel.length() * 1.6))),
     };
@@ -3898,8 +4015,10 @@ export class RagdollSoccerEngine {
     }
     this.stadium.setCrowdExcitement(1.0);
     const tc = this.teams[scoringTeam];
-    const fxPalette =
-      this.goalFxStyle === 'fx_cyan_wave' ? ['#22d3ee', '#2dd4bf', '#ffffff']
+    const useCustomFx = !!scorer?.isHuman;
+    const fxPalette = !useCustomFx
+      ? [tc.primary, tc.accent]
+      : this.goalFxStyle === 'fx_cyan_wave' ? ['#22d3ee', '#2dd4bf', '#ffffff']
       : this.goalFxStyle === 'fx_gold_fire' ? ['#facc15', '#fb923c', '#ffffff']
       : this.goalFxStyle === 'fx_galaxy' ? ['#c084fc', '#38bdf8', '#facc15']
       : [tc.primary, tc.accent];

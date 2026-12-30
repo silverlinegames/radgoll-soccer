@@ -18,6 +18,10 @@ export default function KickGauge({ gauge, t, config }) {
       ? t.chip
       : shotType === 'lowDriven'
       ? t.lowDriven
+      : shotType === 'through'
+      ? t.through || 'THROUGH'
+      : shotType === 'pass'
+      ? t.pass || 'PASS'
       : isLob
       ? t.lob
       : t.drive;
@@ -38,6 +42,8 @@ export default function KickGauge({ gauge, t, config }) {
             ? 'bg-gradient-to-r from-amber-300 via-yellow-200 to-fuchsia-400 text-slate-950'
             : shotType === 'finesse'
             ? 'bg-fuchsia-400 text-slate-950'
+            : shotType === 'pass' || shotType === 'through'
+            ? 'bg-[#1ce5b0] text-slate-950'
             : shotType === 'chip' || isLob
             ? 'bg-sky-400 text-slate-950'
             : inSweet

@@ -141,6 +141,7 @@ export class RagdollPlayer {
     this.acrobatTimer = 0;
     this.acrobatDuration = 0.7;
     this.acrobatType = null; // bicycle | scorpion | header
+    this.pendingAcrobat = null;
     this.isLobbyHero = false;
 
     this.kickAnimTimer = 0;
@@ -148,6 +149,7 @@ export class RagdollPlayer {
     this.kickCharge = 0;
     this.kickIsLob = false;
     this.kickShotType = 'normal';
+    this.passOpts = null;
     this.isCharging = false;
     this.kickCurve = 0;
     this.kickHeightAdjust = 0.45;

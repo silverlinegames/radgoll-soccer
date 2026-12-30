@@ -10,6 +10,7 @@ import {
   Glasses,
   PartyPopper,
   Crown,
+  Scissors,
   X,
   RotateCw,
   Eye,
@@ -38,6 +39,7 @@ const RARITY_STYLES = {
 
 const CAT_ICON = {
   head: Crown,
+  beard: Scissors,
   gear: Glasses,
   boots: Footprints,
   kits: Shirt,
@@ -352,7 +354,34 @@ export default function LockerPanel({
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {(activeCat === 'head' || activeCat === 'beard') && (
+                <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-white/12 bg-black/30 px-2.5 py-1.5">
+                  <span className="text-[9.5px] font-black tracking-[0.14em] text-cyan-200 uppercase">
+                    {isEs ? 'COLOR PELO / BARBA' : 'HAIR & BEARD COLOR'}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(lockerData.hairColors || []).map((hex) => {
+                      const activeCol = (profile.equipped?.hairColor || '#18181b') === hex;
+                      return (
+                        <button
+                          key={hex}
+                          onClick={() => {
+                            const nextEquipped = { ...profile.equipped, hairColor: hex };
+                            onUpdateProfile({ ...profile, equipped: nextEquipped, lastLoadout: nextEquipped });
+                            onUpdateSettings({ hairColor: hex });
+                          }}
+                          className={`h-4 w-4 rounded-full border transition cursor-pointer ${
+                            activeCol ? 'scale-125 border-white ring-2 ring-cyan-300' : 'border-white/30 hover:scale-110'
+                          }`}
+                          style={{ backgroundColor: hex }}
+                          title={hex}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              <div className="grid max-h-[300px] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3">
                 {catItems.map((item) => {
                   const owned = unlockedSet.has(item.id);
                   const equipped = profile.equipped?.[item.category] === item.id;

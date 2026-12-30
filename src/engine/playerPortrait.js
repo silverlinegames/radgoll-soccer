@@ -85,8 +85,10 @@ export function renderGlbPortrait({
 
   const safeTeam = team === 'blue' ? 'blue' : 'red';
   const head = equipped?.head || '';
+  const beard = equipped?.beard || '';
   const gear = equipped?.gear || '';
-  const key = `${safeTeam}|${isKeeper ? 1 : 0}|${head}|${gear}|${pose}`;
+  const hairColor = equipped?.hairColor || '';
+  const key = `${safeTeam}|${isKeeper ? 1 : 0}|${head}|${beard}|${gear}|${hairColor}|${pose}`;
 
   if (portraitCache.has(key)) return Promise.resolve(portraitCache.get(key));
   if (pendingCache.has(key)) return pendingCache.get(key);
@@ -155,6 +157,7 @@ export function renderGlbPortrait({
 
         scene.remove(inst.mesh);
         disposeTempAccessories(inst.accessoryMount);
+        disposeTempAccessories(inst.armMount);
         inst.mesh.skeleton?.dispose?.();
 
         portraitCache.set(key, url);

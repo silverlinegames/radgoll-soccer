@@ -1,4 +1,18 @@
-// Procedural Web Audio API sound engine for Ragdoll Soccer 3D
+// Studio Hybrid Audio Engine (Real MP3 SFX + Web Audio procedural fallback) for Ragdoll Soccer
+import { assetPath } from './assetPath';
+
+const SFX_FILES = {
+  kick_heavy: '/sfx/kick_heavy.mp3',
+  kick_quick: '/sfx/kick_quick.mp3',
+  kick_hit: '/sfx/kick_hit.mp3',
+  bounce: '/sfx/bounce.mp3',
+  crowd_ambient: '/sfx/crowd_ambient.mp3',
+  crowd_stadium: '/sfx/crowd_stadium.mp3',
+  crowd_cheer: '/sfx/crowd_cheer.mp3',
+  crowd_goal: '/sfx/crowd_goal.mp3',
+  whistle_short: '/sfx/whistle_short.mp3',
+  whistle_long: '/sfx/whistle_long.mp3',
+};
 
 class SoundEngine {
   constructor() {
@@ -7,10 +21,13 @@ class SoundEngine {
     this.masterGain = null;
     this.crowdGain = null;
     this.crowdSource = null;
+    this.crowdIsSample = false;
     this.chargeOsc = null;
     this.chargeGain = null;
     this.initialized = false;
     this.lastStepTime = 0;
+    this.buffers = new Map();
+    this.loadingBuffers = false;
   }
 
   init() {
@@ -18,6 +35,7 @@ class SoundEngine {
       if (this.ctx && this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
+      if (!this.loadingBuffers) this.preloadSamples();
       return;
     }
     try {
@@ -25,19 +43,90 @@ class SoundEngine {
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.72;
+      this.masterGain.gain.value = this.muted ? 0 : 0.78;
       this.masterGain.connect(this.ctx.destination);
       this.initialized = true;
       this.startCrowdAmbience();
+      this.preloadSamples();
     } catch {
       // Audio unavailable
     }
   }
 
+  async preloadSamples() {
+    if (!this.ctx || this.loadingBuffers) return;
+    this.loadingBuffers = true;
+    const entries = Object.entries(SFX_FILES);
+    await Promise.all(
+      entries.map(async ([key, path]) => {
+        try {
+          const res = await fetch(assetPath(path));
+          if (!res.ok) return;
+          const arr = await res.arrayBuffer();
+          const buf = await this.ctx.decodeAudioData(arr);
+          this.buffers.set(key, buf);
+          if (key === 'crowd_stadium' || key === 'crowd_ambient') {
+            this.upgradeCrowdLoop();
+          }
+        } catch {
+          // Graceful procedural fallback stays active
+        }
+      })
+    );
+  }
+
+  upgradeCrowdLoop() {
+    if (!this.ctx || this.crowdIsSample) return;
+    const buf = this.buffers.get('crowd_ambient') || this.buffers.get('crowd_stadium');
+    if (!buf) return;
+    try {
+      this.crowdSource?.stop?.();
+    } catch {
+      // ignore
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1850;
+    if (!this.crowdGain) {
+      this.crowdGain = this.ctx.createGain();
+      this.crowdGain.gain.value = 0.14;
+      this.crowdGain.connect(this.masterGain);
+    }
+    src.connect(lp);
+    lp.connect(this.crowdGain);
+    src.start(0);
+    this.crowdSource = src;
+    this.crowdIsSample = true;
+  }
+
+  playBuffer(name, { gain = 0.7, rate = 1.0, rateJitter = 0.06, startOffset = 0, duration = 0 } = {}) {
+    if (!this.ctx || this.muted) return false;
+    const buf = this.buffers.get(name);
+    if (!buf) return false;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = Math.max(0.5, rate + (Math.random() * 2 - 1) * rateJitter);
+    const g = this.ctx.createGain();
+    const now = this.ctx.currentTime;
+    g.gain.setValueAtTime(gain, now);
+    if (duration > 0) {
+      g.gain.setValueAtTime(gain, now + Math.max(0.02, duration - 0.15));
+      g.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    }
+    src.connect(g);
+    g.connect(this.masterGain);
+    src.start(now, startOffset);
+    if (duration > 0) src.stop(now + duration + 0.04);
+    return true;
+  }
+
   setMuted(muted) {
     this.muted = muted;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.72, this.ctx.currentTime, 0.05);
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.78, this.ctx.currentTime, 0.05);
     }
   }
 
@@ -78,7 +167,7 @@ class SoundEngine {
     filter.Q.value = 0.7;
 
     const gain = this.ctx.createGain();
-    gain.gain.value = 0.1;
+    gain.gain.value = 0.09;
 
     src.connect(filter);
     filter.connect(gain);
@@ -89,110 +178,92 @@ class SoundEngine {
   }
 
   swellCrowd(intensity = 0.5, duration = 2.0) {
-    if (!this.crowdGain || !this.ctx) return;
+    if (!this.crowdGain || !this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
-    const peak = Math.min(0.45, 0.1 + intensity * 0.35);
+    const base = this.crowdIsSample ? 0.14 : 0.09;
+    const peak = Math.min(0.55, base + intensity * 0.38);
     this.crowdGain.gain.cancelScheduledValues(now);
-    this.crowdGain.gain.setTargetAtTime(peak, now, 0.12);
-    this.crowdGain.gain.setTargetAtTime(0.1, now + duration, 0.65);
+    this.crowdGain.gain.setTargetAtTime(peak, now, 0.1);
+    this.crowdGain.gain.setTargetAtTime(base, now + duration, 0.75);
+    if (intensity >= 0.75) {
+      this.playBuffer('crowd_cheer', { gain: 0.35 * intensity, rate: 1.0, rateJitter: 0.04, duration: Math.min(3.5, duration + 1.2) });
+    }
   }
 
   playKick(power = 0.5, sweetSpot = false, isLob = false) {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
 
-    // Punchy leather thump
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'triangle';
-    const startFreq = isLob ? 210 : 155 + power * 65 + (sweetSpot ? 40 : 0);
-    osc.frequency.setValueAtTime(startFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(42, now + 0.13);
+    const sampleKey = power > 0.72 ? 'kick_heavy' : isLob ? 'kick_hit' : 'kick_quick';
+    const played = this.playBuffer(sampleKey, {
+      gain: Math.min(1.0, 0.42 + power * 0.52),
+      rate: isLob ? 1.08 : 0.94 + power * 0.16,
+      rateJitter: 0.05,
+    });
 
-    gain.gain.setValueAtTime(0.28 + power * 0.36, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    if (!played) {
+      // Procedural fallback punchy leather thump
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      const startFreq = isLob ? 210 : 155 + power * 65 + (sweetSpot ? 40 : 0);
+      osc.frequency.setValueAtTime(startFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.13);
+      gain.gain.setValueAtTime(0.28 + power * 0.36, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.18);
+    }
 
-    osc.connect(gain);
-    gain.connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + 0.18);
-
-    // Air snap / boot slap
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = this.createNoiseBuffer(0.12, 'white');
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.value = sweetSpot ? 1850 : 950 + power * 450;
-    filter.Q.value = 1.1;
-
-    const nGain = this.ctx.createGain();
-    nGain.gain.setValueAtTime(0.15 + power * 0.2, now);
-    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-
-    noise.connect(filter);
-    filter.connect(nGain);
-    nGain.connect(this.masterGain);
-    noise.start(now);
-    noise.stop(now + 0.1);
-
-    // Sweet spot harmonic chime!
+    // Sweet spot harmonic chime overlay!
     if (sweetSpot) {
       const ring = this.ctx.createOscillator();
       const rGain = this.ctx.createGain();
       ring.type = 'sine';
       ring.frequency.setValueAtTime(520, now);
       ring.frequency.exponentialRampToValueAtTime(1040, now + 0.09);
-      rGain.gain.setValueAtTime(0.18, now);
-      rGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      rGain.gain.setValueAtTime(0.12, now);
+      rGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
       ring.connect(rGain);
       rGain.connect(this.masterGain);
       ring.start(now);
-      ring.stop(now + 0.24);
+      ring.stop(now + 0.22);
     }
   }
 
   playPowerShotBoom() {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
-    // Thunderous FIFA 23 Power Shot cannon boom
+    this.playBuffer('kick_heavy', { gain: 0.98, rate: 0.84, rateJitter: 0.03 });
+    // Deep stadium cannon sub-bass punch
     const sub = this.ctx.createOscillator();
     const sGain = this.ctx.createGain();
     sub.type = 'sawtooth';
-    sub.frequency.setValueAtTime(195, now);
-    sub.frequency.exponentialRampToValueAtTime(34, now + 0.28);
+    sub.frequency.setValueAtTime(165, now);
+    sub.frequency.exponentialRampToValueAtTime(32, now + 0.26);
     const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(1200, now);
-    lp.frequency.exponentialRampToValueAtTime(180, now + 0.28);
-    sGain.gain.setValueAtTime(0.55, now);
-    sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    lp.frequency.setValueAtTime(950, now);
+    lp.frequency.exponentialRampToValueAtTime(150, now + 0.26);
+    sGain.gain.setValueAtTime(0.38, now);
+    sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
     sub.connect(lp);
     lp.connect(sGain);
     sGain.connect(this.masterGain);
     sub.start(now);
-    sub.stop(now + 0.34);
-
-    // High metallic shockwave snap
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = this.createNoiseBuffer(0.18, 'white');
-    const hp = this.ctx.createBiquadFilter();
-    hp.type = 'bandpass';
-    hp.frequency.value = 2400;
-    const nGain = this.ctx.createGain();
-    nGain.gain.setValueAtTime(0.32, now);
-    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-    noise.connect(hp);
-    hp.connect(nGain);
-    nGain.connect(this.masterGain);
-    noise.start(now);
-    noise.stop(now + 0.19);
-    this.swellCrowd(0.75, 1.8);
+    sub.stop(now + 0.32);
+    this.swellCrowd(0.8, 2.0);
   }
 
   playBounce(intensity = 0.4) {
     if (!this.ctx || this.muted) return;
-    const now = this.ctx.currentTime;
     const v = Math.min(1, Math.max(0.08, intensity));
+    if (this.playBuffer('bounce', { gain: 0.2 + v * 0.55, rate: 0.96 + v * 0.14, rateJitter: 0.05 })) {
+      return;
+    }
+    const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
@@ -215,14 +286,14 @@ class SoundEngine {
       const gain = this.ctx.createGain();
       osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(f * (0.98 + Math.random() * 0.04), now);
-      gain.gain.setValueAtTime((0.22 / (idx + 1)) * Math.min(1, intensity), now);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.55 - idx * 0.07);
+      gain.gain.setValueAtTime((0.24 / (idx + 1)) * Math.min(1, intensity), now);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.58 - idx * 0.07);
       osc.connect(gain);
       gain.connect(this.masterGain);
       osc.start(now);
-      osc.stop(now + 0.6);
+      osc.stop(now + 0.62);
     });
-    this.swellCrowd(0.55, 1.4);
+    this.swellCrowd(0.65, 1.5);
   }
 
   playRagdollBonk(intensity = 0.7) {
@@ -250,11 +321,11 @@ class SoundEngine {
     noise.buffer = this.createNoiseBuffer(0.45, 'pink');
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1200, now);
-    filter.frequency.exponentialRampToValueAtTime(380, now + 0.4);
-    filter.Q.value = 0.9;
+    filter.frequency.setValueAtTime(1250, now);
+    filter.frequency.exponentialRampToValueAtTime(340, now + 0.4);
+    filter.Q.value = 0.85;
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.32, now);
+    gain.gain.setValueAtTime(0.34, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
     noise.connect(filter);
     filter.connect(gain);
@@ -265,6 +336,17 @@ class SoundEngine {
 
   playWhistle(pattern = 'short') {
     if (!this.ctx || this.muted) return;
+    if (pattern === 'fulltime') {
+      const ok = this.playBuffer('whistle_long', { gain: 0.46, rate: 1.0, rateJitter: 0.02, duration: 1.4 });
+      if (ok) return;
+    } else if (pattern === 'goal') {
+      const ok = this.playBuffer('whistle_long', { gain: 0.48, rate: 1.04, rateJitter: 0.02, duration: 0.9 });
+      if (ok) return;
+    } else {
+      const ok = this.playBuffer('whistle_short', { gain: 0.42, rate: 1.0, rateJitter: 0.02, duration: 0.48 });
+      if (ok) return;
+    }
+
     const now = this.ctx.currentTime;
     const blasts = pattern === 'fulltime' ? [[0, 0.22], [0.28, 0.22], [0.56, 0.55]] : pattern === 'goal' ? [[0, 0.55]] : [[0, 0.28]];
     blasts.forEach(([offset, dur]) => {
@@ -295,6 +377,7 @@ class SoundEngine {
 
   playGoalHorn() {
     if (!this.ctx || this.muted) return;
+    this.playBuffer('crowd_goal', { gain: 0.65, rate: 1.0, rateJitter: 0.02, duration: 4.5 });
     const now = this.ctx.currentTime;
     const chord = [196, 246.94, 293.66, 392];
     chord.forEach((f) => {
@@ -306,22 +389,21 @@ class SoundEngine {
       filter.type = 'lowpass';
       filter.frequency.value = 950;
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.09, now + 0.06);
-      gain.gain.setValueAtTime(0.08, now + 0.9);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
+      gain.gain.linearRampToValueAtTime(0.06, now + 0.06);
+      gain.gain.setValueAtTime(0.055, now + 0.85);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.4);
       osc.connect(filter);
       filter.connect(gain);
       gain.connect(this.masterGain);
       osc.start(now);
-      osc.stop(now + 1.55);
+      osc.stop(now + 1.45);
     });
-    this.swellCrowd(1.0, 3.0);
+    this.swellCrowd(1.0, 3.2);
   }
 
   playPackTunnel() {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
-    // Suspenseful low heartbeat whoosh
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sawtooth';
