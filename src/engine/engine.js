@@ -166,13 +166,13 @@ export class RagdollSoccerEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.04;
     container.appendChild(this.renderer.domElement);
 
-    // Subtle realistic stadium bloom (floodlight towers, moon, volumetric mist, LED & neon FX!)
+    // Subtle realistic stadium bloom (floodlight towers, moon, volumetric mist, LED & Wembley Arch!)
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.28, 0.48, 0.86);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.22, 0.52, 0.9);
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
 
